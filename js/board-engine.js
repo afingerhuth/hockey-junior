@@ -1,0 +1,155 @@
+// Motor de la pizarra: medidas reales en metros, dibujo y animación.
+const L = 91.4, W = 55, CY = W/2, POST = 1.83;
+const COURTS = {
+  h:{n:'Completa horizontal', x0:-5, x1:L+5, y0:-4, y1:W+4, rot:0},
+  v:{n:'Completa vertical', x0:-5, x1:L+5, y0:-4, y1:W+4, rot:1},
+  mh:{n:'Media horizontal', x0:L/2-4, x1:L+5, y0:-4, y1:W+4, rot:0},
+  mv:{n:'Media vertical', x0:L/2-4, x1:L+5, y0:-4, y1:W+4, rot:1},
+  a:{n:'Área y línea de 25', x0:L-29, x1:L+5, y0:1, y1:W-1, rot:1},
+};
+const TURF = {azul:['#0d4c9e','#1463bd'], verde:['#17633a','#22804c'], blanco:['#e9edf3','#ffffff']};
+const TEAMCOL = {A:'#d8261c', B:'#ffffff', N:'#ffc629'};
+const LINES = {
+  pase:{n:'Pase',act:1,straight:1}, conduccion:{n:'Conducción',act:1}, despl:{n:'Desplazamiento',act:1}, tiro:{n:'Tiro al arco',act:1,straight:1}, libre:{n:'Tiro libre',act:1,straight:1},
+  recta:{n:'Recta',straight:1}, flecha:{n:'Flecha',straight:1}, punteada:{n:'Punteada',straight:1}, puntflecha:{n:'Punteada con flecha',straight:1}, mano:{n:'Mano alzada'}, manopunt:{n:'Curva punteada'},
+};
+const PIECES = {ja:'Equipo rojo', jb:'Equipo blanco', pa:'Portero rojo', pb:'Portero blanco', persona:'Persona', bola:'Pelota', cono:'Cono', arco:'Arquito'};
+const ZONES = {circulo:'Círculo', triangulo:'Triángulo', rect:'Rectángulo'};
+const isPlayer = i => ['ja','jb','pa','pb','persona'].includes(i.t), isZone = i => i.t in ZONES;
+const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+
+function geom(court, w){ const c = COURTS[court]||COURTS.h, cw = c.rot ? c.y1-c.y0 : c.x1-c.x0, ch = c.rot ? c.x1-c.x0 : c.y1-c.y0, k = w/cw;
+  return {c, k, w, h:ch*k, ratio:cw/ch,
+    s:([x,y]) => c.rot ? [(y-c.y0)*k, (c.x1-x)*k] : [(x-c.x0)*k, (y-c.y0)*k],
+    m:([sx,sy]) => c.rot ? [c.x1-sy/k, sx/k+c.y0] : [sx/k+c.x0, sy/k+c.y0]}; }
+
+const newStep = pos => ({pos:clone(pos||{}), lines:[], dur:1.8});
+function endPos(st){ const p = {...st.pos}; for (const l of st.lines) { const e = l.pts[l.pts.length-1]; if (l.obj) p[l.obj] = e; if (l.ball) p[l.ball] = l.t==='conduccion' ? [e[0]+.9,e[1]+.9] : e; } return p; }
+const moves = (st,id) => st.lines.some(l => l.obj===id || l.ball===id);
+function along(pts, u){
+  let tot = 0; const seg = []; for (let i=1;i<pts.length;i++) { const d = dist(pts[i-1],pts[i]); seg.push(d); tot += d; }
+  let t = u*tot; for (let i=0;i<seg.length;i++) { if (t<=seg[i] || i===seg.length-1) { const f = seg[i]?Math.min(1,t/seg[i]):1, a = pts[i], b = pts[i+1]; return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f]; } t -= seg[i]; }
+  return pts[pts.length-1];
+}
+const ease = u => u<.5 ? 2*u*u : 1-((-2*u+2)**2)/2;
+const SPEED = {pase:.6, tiro:.4, libre:.5};
+const GAP = .35, TAIL = .6;
+function duration(b){ return b.steps.reduce((a,s,i) => a+s.dur+(i<b.steps.length-1?GAP:TAIL), 0); }
+function frameAt(b, t){
+  for (let i=0;i<b.steps.length;i++) {
+    const st = b.steps[i];
+    if (t<=st.dur) { const p = {...st.pos}, u = t/st.dur;
+      for (const l of st.lines) { if (!l.obj && !l.ball) continue; const q = along(l.pts, ease(Math.min(1, u/(SPEED[l.t]||1))));
+        if (l.obj) p[l.obj] = q; if (l.ball) p[l.ball] = l.t==='conduccion' ? (u===0?st.pos[l.ball]:[q[0]+.9,q[1]+.9]) : q; }
+      return {i, pos:p}; }
+    t -= st.dur;
+    const next = b.steps[i+1], g = next?GAP:TAIL, a = endPos(st);
+    if (t<=g) { if (!next) return {i, pos:a}; const u = ease(t/g), p = {}; for (const id in next.pos) { const e = next.pos[id], s = a[id]||e; p[id] = [s[0]+(e[0]-s[0])*u, s[1]+(e[1]-s[1])*u]; } return {i, pos:p}; }
+    t -= g;
+  }
+  const i = b.steps.length-1; return {i, pos:endPos(b.steps[i])};
+}
+
+function drawCourt(x, g, turf){
+  const [out, inn] = TURF[turf]||TURF.azul, {s,k} = g;
+  const path = (pts, close) => { x.beginPath(); pts.forEach((p,i) => { const q = s(p); i ? x.lineTo(...q) : x.moveTo(...q); }); if (close) x.closePath(); };
+  x.save(); x.beginPath(); x.rect(0,0,g.w,g.h); x.clip();
+  x.fillStyle = out; x.fillRect(0,0,g.w,g.h);
+  path([[0,0],[L,0],[L,W],[0,W]], 1); x.fillStyle = inn; x.fill();
+  x.strokeStyle = turf==='blanco'?'#1b3f77':'#fff'; x.fillStyle = x.strokeStyle; x.lineWidth = Math.max(1.2, .16*k); x.stroke();
+  for (const lx of [22.9, L/2, L-22.9]) { path([[lx,0],[lx,W]]); x.stroke(); }
+  const area = (r, dash) => { for (const side of [0,1]) { const X = d => side ? L-d : d, p = [];
+      for (let i=0;i<=24;i++) { const a = Math.PI/2*i/24; p.push([X(r*Math.sin(a)), CY-POST-r*Math.cos(a)]); }
+      for (let i=0;i<=24;i++) { const a = Math.PI/2*i/24; p.push([X(r*Math.cos(a)), CY+POST+r*Math.sin(a)]); }
+      x.setLineDash(dash ? [.9*k,1.3*k] : []); path(p); x.stroke(); } x.setLineDash([]); };
+  area(14.63); area(19.63, 1);
+  for (const side of [0,1]) { const X = d => side ? L-d : d, q = s([X(6.475), CY]);
+    x.beginPath(); x.arc(q[0],q[1],Math.max(1.6,.22*k),0,7); x.fill();
+    for (const o of [5,10]) for (const d of [-1,1]) { const y = CY+d*(POST+o); path([[X(0),y],[X(-.9),y]]); x.stroke(); }
+    path([[X(0),CY-POST],[X(-1.6),CY-POST],[X(-1.6),CY+POST],[X(0),CY+POST]], 1); x.save(); x.globalAlpha = .3; x.fill(); x.restore(); x.stroke(); }
+  x.restore();
+}
+function drawLine(x, g, l, o={}){
+  const p = l.pts.map(g.s); if (p.length<2) return; const u = Math.max(5, .85*g.k);   // u: unidad visual en px
+  x.save(); x.strokeStyle = x.fillStyle = l.color || (o.light?'#111827':'#fff'); x.lineWidth = Math.max(2, .26*u); x.lineJoin = x.lineCap = 'round';
+  if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 12; }
+  const arrow = !['recta','punteada','mano','manopunt'].includes(l.t);
+  if (['despl','punteada','puntflecha','manopunt'].includes(l.t)) x.setLineDash([.7*u,.9*u]);
+  const e = p[p.length-1]; let b = p[p.length-2]; for (let i=p.length-2;i>=0;i--) { b = p[i]; if (Math.hypot(e[0]-b[0],e[1]-b[1])>u) break; }
+  const an = Math.atan2(e[1]-b[1], e[0]-b[0]);
+  const curve = q => { x.beginPath(); x.moveTo(...q[0]); if (q.length<3) q.slice(1).forEach(z => x.lineTo(...z)); else { for (let i=1;i<q.length-1;i++) x.quadraticCurveTo(q[i][0],q[i][1],(q[i][0]+q[i+1][0])/2,(q[i][1]+q[i+1][1])/2); x.lineTo(...q[q.length-1]); } x.stroke(); };
+  if (l.t==='conduccion') { let tot = 0; for (let i=1;i<p.length;i++) tot += dist(p[i],p[i-1]);
+    const n = Math.max(2,Math.floor(tot/3)), w = []; for (let i=0;i<=n;i++) { const f = i/n, a = along(p,f), c = along(p,Math.min(1,f+.02)), d = along(p,Math.max(0,f-.02)), t = Math.atan2(c[1]-d[1],c[0]-d[0]), amp = f*tot>tot-1.5*u||f*tot<.5*u?0:.45*u*Math.sin(f*tot/(1.6*u)*Math.PI*1.2); w.push([a[0]-Math.sin(t)*amp,a[1]+Math.cos(t)*amp]); } curve(w); }
+  else if (l.t==='tiro') { const nx = -Math.sin(an)*.28*u, ny = Math.cos(an)*.28*u, z = [e[0]-Math.cos(an)*u,e[1]-Math.sin(an)*u]; for (const d of [-1,1]) curve([[p[0][0]+nx*d,p[0][1]+ny*d],[z[0]+nx*d,z[1]+ny*d]]); }
+  else curve(p);
+  x.setLineDash([]);
+  if (arrow) { const z = l.t==='tiro'?1.7:1.35; x.beginPath(); x.moveTo(e[0]+Math.cos(an)*.2*u,e[1]+Math.sin(an)*.2*u); for (const d of [-1,1]) x.lineTo(e[0]-z*u*Math.cos(an+d*.45), e[1]-z*u*Math.sin(an+d*.45)); x.closePath(); x.fill(); }
+  if (l.t==='libre') { x.beginPath(); x.arc(p[0][0],p[0][1],1.3*u,0,7); x.stroke(); }
+  x.restore();
+}
+const radius = g => Math.max(9, Math.min(1.75*g.k, g.w*.026));
+function zonePts(i, c){ const a = i.w/2, b = i.h/2; return i.t==='triangulo' ? [[c[0]+a,c[1]],[c[0]-a,c[1]-b],[c[0]-a,c[1]+b]] : [[c[0]-a,c[1]-b],[c[0]+a,c[1]-b],[c[0]+a,c[1]+b],[c[0]-a,c[1]+b]]; }
+function drawItem(x, g, i, at, o={}){
+  const p = g.s(at), r = radius(g); x.save();
+  if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 14; }
+  if (isZone(i)) {
+    x.beginPath();
+    if (i.t==='circulo') x.ellipse(p[0],p[1],(g.c.rot?i.h:i.w)/2*g.k,(g.c.rot?i.w:i.h)/2*g.k,0,0,7);
+    else { zonePts(i,at).forEach((q,n) => { const z = g.s(q); n?x.lineTo(...z):x.moveTo(...z); }); x.closePath(); }
+    x.fillStyle = x.strokeStyle = i.color||'#ffc629'; x.globalAlpha = .28; x.fill(); x.globalAlpha = 1; x.lineWidth = o.sel?3:1.6; x.stroke();
+    if (o.sel) { const h = g.s([at[0]+i.w/2,at[1]+i.h/2]); x.shadowBlur = 0; x.beginPath(); x.arc(h[0],h[1],9,0,7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#111'; x.stroke(); }
+  } else if (i.t==='texto') {
+    const z = i.size||1; x.font = `700 ${Math.max(13,r*1.15)*z}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = i.color||(o.light?'#111827':'#fff'); x.fillText(i.txt,p[0],p[1]);
+  } else if (i.t==='bola') { x.beginPath(); x.arc(p[0],p[1],r*.42,0,7); x.fillStyle = i.color||'#ffe45c'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#111'; x.stroke(); }
+  else if (i.t==='cono') { x.beginPath(); x.moveTo(p[0],p[1]-r*.65); x.lineTo(p[0]+r*.6,p[1]+r*.5); x.lineTo(p[0]-r*.6,p[1]+r*.5); x.closePath(); x.fillStyle = i.color||'#ff7a1a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.stroke(); }
+  else if (i.t==='arco') { x.translate(...p); x.rotate((i.rot||0)*Math.PI/180); x.lineWidth = Math.max(2.5,r*.22); x.strokeStyle = i.color||'#ffc629'; x.beginPath(); x.moveTo(-r*1.1,r*.6); x.lineTo(-r*1.1,-r*.5); x.lineTo(r*1.1,-r*.5); x.lineTo(r*1.1,r*.6); x.stroke(); }
+  else {
+    const team = i.t==='persona'?'N':i.t.endsWith('a')?'A':'B', gk = i.t==='pa'||i.t==='pb', c = i.color||TEAMCOL[team];
+    x.beginPath(); if (gk) x.rect(p[0]-r*.92,p[1]-r*.92,r*1.84,r*1.84); else x.arc(p[0],p[1],r,0,7);
+    x.fillStyle = c; x.fill(); x.shadowBlur = 0; x.lineWidth = o.sel?3:1.8; x.strokeStyle = o.sel?'#ffc629':team==='A'?'#fff':'#10264d'; x.stroke();
+    const n = parseInt(c.slice(1),16), lum = (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11; x.fillStyle = lum>150?'#10264d':'#fff';
+    x.font = `700 ${r*1.15}px "Barlow Condensed", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(gk&&!i.num?'P':i.num??'', p[0], p[1]+r*.06);
+    if (i.name) { x.font = `600 ${Math.max(10,r*.75)}px Barlow, sans-serif`; x.fillStyle = o.light?'#10264d':'#fff'; x.fillText(i.name,p[0],p[1]+r*1.7); }
+  }
+  x.restore();
+}
+function drawBoard(x, g, b, stepIx, o={}){
+  const light = b.turf==='blanco', st = b.steps[stepIx], pos = o.pos || st.pos, it = b.items.filter(i => pos[i.id]);
+  drawCourt(x, g, b.turf);
+  it.filter(isZone).forEach(i => drawItem(x,g,i,pos[i.id],{sel:o.sel===i.id,light}));
+  st.lines.forEach(l => drawLine(x,g,l,{sel:o.sel===l.id,light}));
+  if (o.draft) drawLine(x,g,o.draft,{light});
+  const ord = i => i.t==='bola'?3:i.t==='texto'?2:isPlayer(i)?1:0;
+  it.filter(i => !isZone(i)).sort((a,b) => ord(a)-ord(b)).forEach(i => drawItem(x,g,i,pos[i.id],{sel:o.sel===i.id,light}));
+}
+function thumb(cv, b){
+  const w = cv.clientWidth||300, H = w*.62, r = devicePixelRatio||1, g = geom(b.court, Math.min(w, H*geom(b.court,100).ratio)), x = cv.getContext('2d');
+  cv.width = w*r; cv.height = H*r; x.scale(r,r); x.fillStyle = (TURF[b.turf]||TURF.azul)[0]; x.fillRect(0,0,w,H); x.translate((w-g.w)/2,(H-g.h)/2); drawBoard(x,g,b,0);
+}
+
+/* ---------- Plantillas ---------- */
+function plantilla(kind){
+  const b = {nombre:'', cat:'Ejercicio', court:'h', turf:'azul', items:[], steps:[]}, pos = {}; let n = 0;
+  const add = (t,x,y,e={}) => { const id = 'i'+(++n); b.items.push({id,t,...e}); pos[id] = [x,y]; return id; };
+  const team = (t, arr) => arr.map(([x,y,num]) => add(num===1?(t==='ja'?'pa':'pb'):t,x,y,{num}));
+  if (kind==='once') {
+    const f = [[3,CY,1],[20,8,2],[17,21,3],[17,34,4],[20,47,5],[33,15,6],[30,CY,8],[33,40,7],[42,9,11],[42.5,CY+5,9],[42,46,10]];
+    team('ja',f); team('jb',f.map(([x,y,k]) => [L-x,W-y,k])); add('bola',L/2,CY); b.cat = 'Sistema de juego';
+  } else if (kind==='corto') {
+    b.court = 'a'; b.cat = 'Corto';
+    const inj = add('ja',L+.8,15,{num:7}); add('ja',74.6,28.8,{num:6}); const hit = add('ja',73.4,23.6,{num:9}); add('ja',76,37,{num:10}); add('ja',79,14.5,{num:11}); add('ja',84,43,{num:8});
+    add('pb',90,CY,{num:1}); const d = [[L+1,22.6,4],[L+1,25.2,5],[L+1,29.8,2],[L+1,32.4,3]].map(([x,y,k]) => add('jb',x,y,{num:k})), ball = add('bola',L,15.67);
+    const s1 = newStep(pos); s1.lines = [{id:'a1',t:'pase',pts:[[L,15.67],[75.7,27.2]],ball}, {id:'a2',t:'despl',pts:[pos[d[0]],[82.5,22.6]],obj:d[0]}, {id:'a3',t:'despl',pts:[pos[d[2]],[83,31.5]],obj:d[2]}, {id:'a4',t:'despl',pts:[pos[inj],[86.5,17.5]],obj:inj}];
+    const s2 = newStep(endPos(s1)); s2.dur = 1; s2.lines = [{id:'a5',t:'pase',pts:[[75.7,27.2],[78,25]],ball}, {id:'a6',t:'despl',pts:[pos[hit],[76.4,23.6]],obj:hit}];
+    const s3 = newStep(endPos(s2)); s3.dur = 1.2; s3.lines = [{id:'a7',t:'tiro',pts:[[78,25],[L+.6,28.9]],ball}];
+    b.steps = [s1,s2,s3]; return b;
+  } else if (kind==='presion') {
+    b.court = 'mh'; b.cat = 'Presión';
+    team('jb',[[L-3,CY,1],[L-17,10,2],[L-13,22,3],[L-13,33,4],[L-17,46,5],[L-30,18,6],[L-30,37,8]]);
+    const a = team('ja',[[70,CY,9],[66,11,11],[66,44,10],[56,20,6],[56,35,8],[48,CY,7]]), ball = add('bola',L-14.5,23.5);
+    add('rect',L-17,9,{w:20,h:15,color:'#ffc629'});
+    const s = newStep(pos); s.lines = [[a[0],76,20],[a[1],70.5,9],[a[3],62.8,17],[a[4],62,31],[a[2],69,36]].map(([id,x,y]) => ({id:'p'+id,t:'despl',pts:[pos[id],[x,y]],obj:id})); s.lines.unshift({id:'p0',t:'pase',pts:[pos[ball],[L-18.6,11.4]],ball});
+    b.steps = [s, newStep(endPos(s))]; return b;
+  }
+  b.steps = [newStep(pos)]; return b;
+}
