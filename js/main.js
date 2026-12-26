@@ -1,11 +1,11 @@
 // Arranque, navegación y capacidades de la página.
-const tabs = () => App.staff ? ['inicio','calendario','asistencia','pizarra'] : ['inicio','calendario','pizarra','videos'];
+const tabs = () => ['inicio','calendario',...(App.staff?['asistencia']:[]),'pizarra','videos','foro','lesionados'].filter(k => secs().includes(k)).slice(0,4);
 let lastRoute = '';
 function render(){
-  dirty = false; const r = App.route, v = $('#view'), y = v.scrollTop, on = r==='editor'?'pizarra':r==='cuentas'?'ajustes':r, logo = logoSrc();
+  dirty = false; const r = App.route, v = $('#view'), y = v.scrollTop, on = r==='editor'?'pizarra':r==='cuentas'||r==='permisos'?'ajustes':r, logo = logoSrc();
   $('#nav').innerHTML = `<div class="brand"><img src="${logo}" alt="Chile Hockey"><b>Selección Junior</b></div>${secs().map(k => `<button class="${on===k?'on':''} ${tabs().includes(k)?'':'wide'}" ${on===k?'aria-current="page"':''} data-a="go" data-r="${k}">${ICON[k]}<span>${NAMES[k]}</span></button>`).join('')}<button class="more-t ${!tabs().includes(on)?'on':''}" data-a="go" data-r="mas">${ICON.mas}<span>Más</span></button>`;
-  const asPlayer = App.canStaff && !App.staff, msg = App.warn || (asPlayer ? 'Vista de jugador' : App.mode==='demo' ? 'Datos de ejemplo, nombres inventados' : ''), top = $('#top');
-  top.hidden = !msg; top.innerHTML = msg ? `<span>${esc(msg)}</span>${App.warn?'':asPlayer?'<button class="link" data-a="rol">Volver a cuerpo técnico</button>':App.staff?'<button class="link" data-a="go" data-r="ajustes">Usar mi equipo</button>':''}` : '';
+  const asPlayer = App.canStaff && (!App.staff || !!App.vista), msg = App.warn || (asPlayer ? 'Vista de '+(ROLES[App.vista]||'Jugador').toLowerCase() : App.mode==='demo' ? 'Datos de ejemplo, nombres inventados' : ''), top = $('#top');
+  top.hidden = !msg; top.innerHTML = msg ? `<span>${esc(msg)}</span>${App.warn?'':asPlayer?'<button class="link" data-a="rol">'+(App.srv?'Volver a mi vista':'Volver a cuerpo técnico')+'</button>':App.staff?'<button class="link" data-a="go" data-r="ajustes">Usar mi equipo</button>':''}` : '';
   const same = r===lastRoute, sx = same ? [...v.querySelectorAll('.scroll')].map(s => s.scrollLeft) : []; lastRoute = r;
   v.className = 'v-'+r; v.innerHTML = VIEWS[r]();
   v.querySelectorAll('.scroll').forEach((s,i) => { if (sx[i]) s.scrollLeft = sx[i]; });
@@ -13,7 +13,7 @@ function render(){
   AFTER[r]?.(); v.scrollTop = same ? y : 0;
 }
 function route(){
-  let r = location.hash.slice(1); if (!VIEWS[r] || (App.staff ? r==='perfil' : STAFF_ONLY.includes(r) || r==='cuentas')) r = 'inicio';
+  let r = location.hash.slice(1); if (!VIEWS[r] || !(r==='mas' || (r==='editor' ? ve('pizarra') : r==='cuentas'||r==='permisos' ? App.srv&&esAdmin() : secs().includes(r)))) r = 'inicio';
   if (App.route==='editor' && r!=='editor' && E.play!==null) { cancelAnimationFrame(E.play); E.play = null; E.t = 0; }
   App.route = r; render();
 }
@@ -46,7 +46,7 @@ async function start(saved){
   if ((App.mode==='demo' || !App.db) && !S.config.app?.cal27) cargarCal();
   if (saved?.ui) Object.assign(App.ui, saved.ui);
   if (saved?.staff===false) App.staff = false;
-  const dr = App.staff && store.get('junior-borrador'), mine = dr?.b && dr.mode===App.mode;
+  const dr = ed('pizarra') && store.get('junior-borrador'), mine = dr?.b && dr.mode===App.mode;
   if (saved?.route==='editor' && mine) Object.assign(E,{id:dr.id,b:dr.b,ro:false,changed:true});
   started = true; route();
   if (saved?.form) { try { openForm(saved.form.kind, saved.form.id, saved.form.draft); } catch {} }

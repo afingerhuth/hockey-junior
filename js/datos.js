@@ -12,6 +12,8 @@ if (!NUBE.hay()) location.replace('entrar.html'+location.hash);
       const r = await api('cambios',{desde}), tocadas = new Set();
       if (r.desde<desde) { for (const c in D) { D[c] = {}; tocadas.add(c); } for (const k in revs) delete revs[k]; }
       for (const [c,i,d,rev] of r.docs) { if ((revs[c+'/'+i]||0)>rev) continue; D[c] ??= {}; if (d) D[c][i] = congelar(d); else delete D[c][i]; tocadas.add(c); }
+      window.JUNIOR_BASE = r.rol ? 2 : 1;       // 1: a la base le falta instalar permisos.sql
+      if (r.rol && yo && (await yo).rol!==r.rol) return location.reload();   // le cambiaron el tipo de usuario
       desde = r.rev; fallas = 0; if (listo && App.warn) { App.warn = ''; refresh(); }
       if (!listo) { listo = true; Object.keys(subs).forEach(avisar); } else tocadas.forEach(avisar);
     } catch (e) { if (++fallas===2) { App.warn = 'Sin conexión. Lo que ves puede estar desactualizado.'; refresh(); } if (!listo) throw e; }

@@ -1,7 +1,7 @@
 // Núcleo: utilidades, almacenamiento, formularios y acciones.
 const COLS = ['jugadores','sesiones','asistencia','lesiones','disponibilidad','pizarras','videos','fisico','partidos','evaluaciones','foro','logos','config','fichas','perfiles'];
 const S = Object.fromEntries(COLS.map(c => [c, {}]));
-const App = { mode:'demo', staff:true, canStaff:true, db:null, downloads:null, sample:null, route:'inicio', ui:{}, warn:'', uid:'', puede:true, srv:null };   // srv: cuenta y servidor propio, si la app corre fuera de claude.ai
+const App = { vista:'', mode:'demo', staff:true, canStaff:true, db:null, downloads:null, sample:null, route:'inicio', ui:{}, warn:'', uid:'', puede:true, srv:null };   // srv: cuenta y servidor propio, si la app corre fuera de claude.ai
 const HOSTED = !/claude/i.test(location.hostname);   // fuera de claude.ai se pueden incrustar videos
 
 const $ = (q, r=document) => r.querySelector(q);
@@ -25,6 +25,22 @@ const players = () => list('jugadores').sort((a,b) => (a.numero||99)-(b.numero||
 const pname = id => S.jugadores[id]?.nombre || 'Jugador eliminado';
 const norm = s => String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+/* ---------- Permisos por tipo de usuario ----------
+   no: no aparece. ve: mira. participa: escribe lo propio en el foro. suyo: ve y completa solo lo suyo. edita: cambia todo.
+   La base aplica estas mismas reglas (nube/permisos.sql); aquí solo se decide qué mostrar. */
+const ROLES = {admin:'Administrador',entrenador:'Entrenador',preparador:'Preparador físico',kine:'Kinesiólogo',jugador:'Jugador'};
+const NIVEL = {no:'No ve',ve:'Ve',participa:'Participa',suyo:'Solo lo suyo',edita:'Edita'};
+const MODS = {calendario:'Calendario',asistencia:'Asistencia',pizarra:'Pizarra',videos:'Videos',fisico:'Sesiones físicas',estado:'Lesiones: estado y vuelta',lesiones:'Lesiones: detalle médico',partidos:'Partidos y botonera',evaluaciones:'Evaluaciones físicas',foro:'Foro',plantel:'Plantel',datos:'Datos personales'};
+const PERM = {
+  entrenador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no'},
+  preparador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'edita',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'edita',foro:'participa',plantel:'ve',datos:'no'},
+  kine:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'edita',partidos:'no',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no'},
+  jugador:{calendario:'ve',asistencia:'no',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'suyo',partidos:'ve',evaluaciones:'suyo',foro:'participa',plantel:'no',datos:'suyo'}};
+const opciones = (rol,m) => m==='estado' ? ['no','ve'] : rol==='jugador' ? (m==='foro'?['no','ve','participa']:['lesiones','datos','evaluaciones'].includes(m)?['no','suyo']:['asistencia','plantel'].includes(m)?['no']:['no','ve']) : m==='foro' ? ['no','ve','participa','edita'] : ['no','ve','edita'];
+const nivelDe = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : PERM[rol][m]; };
+const rolYo = () => App.srv ? App.vista||App.srv.rol : App.staff ? 'admin' : 'jugador';
+const nivel = m => nivelDe(rolYo(), m), ve = m => nivel(m)!=='no', ed = m => nivel(m)==='edita', esAdmin = () => rolYo()==='admin';
 
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
@@ -146,7 +162,7 @@ function go(r){ if (location.hash.slice(1)!==r) location.hash = r; else render()
 function refresh(){                       // llega un cambio de otro dispositivo
   const a = document.activeElement;
   if (App.route==='editor' || (a && $('#view').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) { dirty = true; return; }
-  render();
+  started ? route() : render();         // route: si los permisos cambiaron, sale de una pantalla que ya no corresponde
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty && App.route!=='editor') refresh(); }, 80));
 const empty = (t, btn='') => `<div class="empty"><p>${t}</p>${btn}</div>`;

@@ -3,13 +3,13 @@ const CATS = ['Ejercicio','Corto','Presión','Sistema de juego','Salida','Otro']
 const E = {b:null, id:null, step:0, tool:'mover', sel:null, tab:'piezas', undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false};
 VIEWS.pizarra = () => {
   const cat = App.ui.pcat || 'Todas', all = list('pizarras').filter(b => (App.staff || b.publicada) && (cat==='Todas' || b.cat===cat)).sort((a,b) => (b.creado||0)-(a.creado||0));
-  return `<div class="head"><h1>Pizarra</h1>${App.staff?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
+  return `<div class="head"><h1>Pizarra</h1>${ed('pizarra')?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
   ${all.length?`<div class="cards">${all.map(b => `<article class="card board"><button class="thumb" data-a="verPizarra" data-id="${esc(b.id)}" aria-label="Abrir ${esc(b.nombre)}"><canvas data-th="${esc(b.id)}"></canvas></button><div class="pad"><h3>${esc(b.nombre)}</h3><p class="meta">${esc(b.cat)} · ${b.steps.length} ${b.steps.length===1?'paso':'pasos'}${App.staff?` · ${b.publicada?'La ven los jugadores':'Solo cuerpo técnico'}`:''}</p></div></article>`).join('')}</div>`:empty(App.staff?'Todavía no hay pizarras en esta categoría.':'El cuerpo técnico aún no publica pizarras aquí.')}`;
 };
 AFTER.pizarra = () => document.querySelectorAll('canvas[data-th]').forEach(c => thumb(c, S.pizarras[c.dataset.th]));
 A.nuevaPizarra = () => dialog(`<h2>Nueva pizarra</h2><div class="pick">${[['vacia','Cancha vacía','Empieza desde cero'],['once','11 contra 11','Los dos equipos en 4-3-3'],['corto','Corto a favor','Con la salida y el remate animados'],['presion','Presión alta','Seis presionan la salida rival']].map(([k,t,d]) => `<button data-a="crearPizarra" data-k="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div><div class="row end"><button class="btn ghost" data-a="close">Cancelar</button></div>`);
 A.crearPizarra = el => { closeDialog(); const b = plantilla(el.dataset.k); b.nombre = 'Pizarra '+fShort(today()); openBoard(null, b, false); };
-A.verPizarra = el => openBoard(el.dataset.id, clone(S.pizarras[el.dataset.id]), !App.staff);
+A.verPizarra = el => openBoard(el.dataset.id, clone(S.pizarras[el.dataset.id]), !ed('pizarra'));
 function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, undo:[], redo:[], play:null, t:0, drag:null, changed:!id}); go('editor'); }
 
 VIEWS.editor = () => {

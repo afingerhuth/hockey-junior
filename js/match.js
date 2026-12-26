@@ -8,9 +8,9 @@ const count = (m,l,b,q) => m.eventos.filter(e => e.l===l && e.b===b && (!q || e.
 const live = () => list('partidos').filter(m => !m.fin).sort((a,b) => b.creado-a.creado)[0];
 VIEWS.partido = () => {
   const sel = S.partidos[App.ui.match] && {id:App.ui.match, ...S.partidos[App.ui.match]};
-  if (sel && (App.staff || sel.fin)) return sel.fin ? resumen(sel) : botonera(sel);
+  if (sel && (App.staff || sel.fin)) return sel.fin || !ed('partidos') ? resumen(sel) : botonera(sel);
   const fin = list('partidos').filter(m => m.fin).sort((a,b) => String(b.fecha).localeCompare(a.fecha) || b.creado-a.creado), open = App.staff ? list('partidos').filter(m => !m.fin) : [];
-  return `<div class="head"><h1>Partidos</h1>${App.staff?btnForm('partido','Nuevo partido'):''}</div>${open.map(m => `<button class="band live" data-a="set" data-k="match" data-v="${esc(m.id)}"><b>En curso: ${esc(m.nuestro)} ${goals(m,'A')} - ${goals(m,'B')} ${esc(m.rival)}</b><span>Volver a la botonera</span></button>`).join('')}
+  return `<div class="head"><h1>Partidos</h1>${ed('partidos')?btnForm('partido','Nuevo partido'):''}</div>${open.map(m => `<button class="band live" data-a="set" data-k="match" data-v="${esc(m.id)}"><b>En curso: ${esc(m.nuestro)} ${goals(m,'A')} - ${goals(m,'B')} ${esc(m.rival)}</b><span>${ed('partidos')?'Volver a la botonera':'Ver el partido'}</span></button>`).join('')}
   ${fin.length?`<ul class="rows">${fin.map(x => `<li><button data-a="set" data-k="match" data-v="${esc(x.id)}"><span class="score">${goals(x,'A')} - ${goals(x,'B')}</span><span class="grow"><b>${esc(x.rival)}</b><span class="meta">${cap(fLong(x.fecha))}</span></span><span class="meta">Estadística</span></button></li>`).join('')}</ul>`:empty('Aún no hay partidos terminados.')}`;
 };
 function botonera(m){
@@ -33,7 +33,7 @@ function resumen(m){
   <div class="vs"><div class="vsh"><b>${esc(m.nuestro)}</b><b>${esc(m.rival)}</b></div>${filas(m).map(([k,a,b]) => { const x = count(m,'A',k), y = count(m,'B',k), t = Math.max(1,x+y); return `<div class="vsr"><b>${x}</b><div><span>${esc(a||b)}${a&&b&&a!==b?` / ${esc(b)}`:''}</span><div class="bar2"><i style="width:${x/t*100}%"></i><i style="width:${y/t*100}%"></i></div></div><b>${y}</b></div>`; }).join('')}</div>
   <div class="kpis"><div><b>${pct(gA,count(m,'A','ingreso'))}</b><span>Goles por ingreso al área, a favor</span></div><div><b>${pct(goals(m,'B'),count(m,'B','ingreso'))}</b><span>Goles por ingreso al área, en contra</span></div><div><b>${count(m,'A','recup')} / ${count(m,'B','recup')}</b><span>Recuperaciones y pérdidas</span></div></div>
   <h2>Por cuarto</h2><div class="scroll"><table><thead><tr><th class="name">Acción</th>${[1,2,3,4].map(q => `<th>${q}C</th>`).join('')}<th>Total</th></tr></thead><tbody>${filas(m).flatMap(([k,a,b]) => [a&&['A',k==='gol'?`Goles ${m.nuestro}`:a,k],b&&['B',k==='gol'?`Goles ${m.rival}`:b,k]].filter(Boolean)).map(([l,n,k]) => `<tr><td class="name">${esc(n)}</td>${[1,2,3,4].map(q => `<td>${count(m,l,k,q)||'·'}</td>`).join('')}<td><b>${count(m,l,k)}</b></td></tr>`).join('')}</tbody></table></div>
-  <h2>Registro completo</h2>${registro(m,9999)}<div class="row"><button class="btn ghost" data-a="csvPartido">Descargar planilla</button>${App.staff?`<button class="btn ghost" data-a="reabrir">Volver a abrir</button><span class="grow"></span><button class="btn ghost danger" data-a="borrarPartido">Eliminar</button>`:''}</div>`;
+  <h2>Registro completo</h2>${registro(m,9999)}<div class="row"><button class="btn ghost" data-a="csvPartido">Descargar planilla</button>${ed('partidos')?`<button class="btn ghost" data-a="reabrir">Volver a abrir</button><span class="grow"></span><button class="btn ghost danger" data-a="borrarPartido">Eliminar</button>`:''}</div>`;
 }
 const M = () => S.partidos[App.ui.match], saveM = m => { put('partidos', App.ui.match, m); render(); };
 setInterval(() => { const c = $('#clk'), m = M(); if (!c || !m) return; const t = elapsed(m); c.textContent = mmss(t); c.classList.toggle('over', t>=m.durQ*60); }, 250);
