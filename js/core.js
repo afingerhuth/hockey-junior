@@ -31,13 +31,13 @@ const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catc
    La base aplica estas mismas reglas (nube/permisos.sql); aquí solo se decide qué mostrar. */
 const ROLES = {admin:'Administrador',entrenador:'Entrenador',preparador:'Preparador físico',kine:'Kinesiólogo',jugador:'Jugador'};
 const NIVEL = {no:'No ve',ve:'Ve',participa:'Participa',suyo:'Solo lo suyo',edita:'Edita'};
-const MODS = {calendario:'Calendario',asistencia:'Asistencia',pizarra:'Pizarra',videos:'Videos',fisico:'Sesiones físicas',estado:'Lesiones: estado y vuelta',lesiones:'Lesiones: detalle médico',partidos:'Partidos y botonera',evaluaciones:'Evaluaciones físicas',foro:'Foro',plantel:'Plantel',datos:'Datos personales'};
+const MODS = {calendario:'Calendario',asistencia:'Asistencia',pizarra:'Pizarra',videos:'Videos',fisico:'Sesiones físicas',estado:'Lesiones: estado y vuelta',lesiones:'Lesiones: detalle médico',partidos:'Partidos y botonera',evaluaciones:'Evaluaciones físicas',foro:'Foro',chat:'Chat del equipo',chat_ct:'Chat del cuerpo técnico',plantel:'Plantel',datos:'Datos personales'};
 const PERM = {
-  entrenador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no'},
-  preparador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'edita',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'edita',foro:'participa',plantel:'ve',datos:'no'},
-  kine:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'edita',partidos:'no',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no'},
-  jugador:{calendario:'ve',asistencia:'no',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'suyo',partidos:'ve',evaluaciones:'suyo',foro:'participa',plantel:'no',datos:'suyo'}};
-const opciones = (rol,m) => m==='estado' ? ['no','ve'] : rol==='jugador' ? (m==='foro'?['no','ve','participa']:['lesiones','datos','evaluaciones'].includes(m)?['no','suyo']:['asistencia','plantel'].includes(m)?['no']:['no','ve']) : m==='foro' ? ['no','ve','participa','edita'] : ['no','ve','edita'];
+  entrenador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
+  preparador:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'edita',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'edita',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
+  kine:{calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'edita',partidos:'no',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
+  jugador:{calendario:'ve',asistencia:'no',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'suyo',partidos:'ve',evaluaciones:'suyo',foro:'participa',plantel:'no',datos:'suyo',chat:'participa',chat_ct:'no'}};
+const opciones = (rol,m) => m==='estado' ? ['no','ve'] : rol==='jugador' ? (m==='foro'||m==='chat'?['no','ve','participa']:['lesiones','datos','evaluaciones'].includes(m)?['no','suyo']:['asistencia','plantel','chat_ct'].includes(m)?['no']:['no','ve']) : ['foro','chat','chat_ct'].includes(m) ? ['no','ve','participa','edita'] : ['no','ve','edita'];
 const nivelDe = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : PERM[rol][m]; };
 const rolYo = () => App.srv ? App.vista||App.srv.rol : App.staff ? 'admin' : 'jugador';
 const nivel = m => nivelDe(rolYo(), m), ve = m => nivel(m)!=='no', ed = m => nivel(m)==='edita', esAdmin = () => rolYo()==='admin';

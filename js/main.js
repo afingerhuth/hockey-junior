@@ -1,9 +1,9 @@
 // Arranque, navegación y capacidades de la página.
-const tabs = () => ['inicio','calendario',...(App.staff?['asistencia']:[]),'pizarra','videos','foro','lesionados'].filter(k => secs().includes(k)).slice(0,4);
+const tabs = () => ['inicio','calendario','chat',...(App.staff?['asistencia']:[]),'pizarra','videos','foro','lesionados'].filter(k => secs().includes(k)).slice(0,4);
 let lastRoute = '';
 function render(){
   dirty = false; const r = App.route, v = $('#view'), y = v.scrollTop, on = r==='editor'?'pizarra':r==='cuentas'||r==='permisos'?'ajustes':r, logo = logoSrc();
-  $('#nav').innerHTML = `<div class="brand"><img src="${logo}" alt="Chile Hockey"><b>Selección Junior</b></div>${secs().map(k => `<button class="${on===k?'on':''} ${tabs().includes(k)?'':'wide'}" ${on===k?'aria-current="page"':''} data-a="go" data-r="${k}">${ICON[k]}<span>${NAMES[k]}</span></button>`).join('')}<button class="more-t ${!tabs().includes(on)?'on':''}" data-a="go" data-r="mas">${ICON.mas}<span>Más</span></button>`;
+  $('#nav').innerHTML = `<div class="brand"><img src="${logo}" alt="Chile Hockey"><b>Selección Junior</b></div>${secs().map(k => `<button class="${on===k?'on':''} ${tabs().includes(k)?'':'wide'}" ${on===k?'aria-current="page"':''} data-a="go" data-r="${k}">${ICON[k]}<span>${NAMES[k]}</span>${k==='chat'?`<em class="bdg">${CHAT.nuevos()||''}</em>`:''}</button>`).join('')}<button class="more-t ${!tabs().includes(on)?'on':''}" data-a="go" data-r="mas">${ICON.mas}<span>Más</span></button>`;
   const asPlayer = App.canStaff && (!App.staff || !!App.vista), msg = App.warn || (asPlayer ? 'Vista de '+(ROLES[App.vista]||'Jugador').toLowerCase() : App.mode==='demo' ? 'Datos de ejemplo, nombres inventados' : ''), top = $('#top');
   top.hidden = !msg; top.innerHTML = msg ? `<span>${esc(msg)}</span>${App.warn?'':asPlayer?'<button class="link" data-a="rol">'+(App.srv?'Volver a mi vista':'Volver a cuerpo técnico')+'</button>':App.staff?'<button class="link" data-a="go" data-r="ajustes">Usar mi equipo</button>':''}` : '';
   const same = r===lastRoute, sx = same ? [...v.querySelectorAll('.scroll')].map(s => s.scrollLeft) : []; lastRoute = r;
