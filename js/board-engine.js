@@ -123,7 +123,7 @@ function caja(x, g, i){      // texto, arquito y barrera se toman por su rectán
   const r = radius(g), z = i.size||1;
   if (i.t==='texto') { x.save(); x.font = LETRA(g,i); const w = x.measureText(i.txt).width; x.restore(); return {w:w/2, h:Math.max(13,r*1.15)*z*.62, a:(i.rot||0)*Math.PI/180}; }
   const a = ((i.rot||0)+g.giro)*Math.PI/180;
-  if (i.t==='barrera') return {w:r*2*z, h:r*.3, a};
+  if (i.t==='barrera') return {w:r*2*z, h:r*.3*(i.ancho||1), a};
   if (i.t==='arco') return {w:r*1.1*z, h:r*.6*z, a};
   return null;
 }
