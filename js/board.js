@@ -247,12 +247,15 @@ function acomodar(ids, d){
   G.forEach(gs => gs.forEach(g => { for (let i=g.length-1;i>=0;i--) if (mov.includes(g[i])) g.splice(i,1); }));
   if (w==='junto') ref.push(...mov); else G[d.s].splice(ref ? G[d.s].indexOf(ref)+(w==='despues'?1:0) : G[d.s].length, 0, mov);
   const N = G.map(gs => gs.filter(g => g.length));
+  const conBola = G.flat(2).filter(l => l.t==='conduccion' && l.ball);
   if (firma(N)!==antes) {
     snap(); change(() => E.b.steps.forEach((st,i) => { const l = N[i].flat(); N[i].forEach((g,m) => g.forEach(z => z.m = m));
       st.lines = [...st.lines.filter(z => !(z.obj||z.ball) || l.includes(z)), ...l.filter(z => !st.lines.includes(z))]; }));
     E.step = d.s; E.sel = mov.length===1 ? mov[0].id : null; E.luz = mov.map(l => l.id);
   }
-  if (choque) avisaChoque(...choque); else if (w==='junto' && mov.some(l => l.m!==ref[0].m)) toast('No pueden ir a la vez. Quedaron seguidas.');
+  const sin = conBola.find(l => !l.ball);
+  if (sin) toast(`Ojo: en ese momento ${nombre(item(sin.obj))} todavía no tiene la pelota.`);
+  else if (choque) avisaChoque(...choque); else if (w==='junto' && mov.some(l => l.m!==ref[0].m)) toast('No pueden ir a la vez. Quedaron seguidas.');
   paint(); paintSteps(); paintTools();
 }
 
