@@ -1,6 +1,6 @@
 // Pizarra: lista, visor y editor.
 const CATS = ['Ejercicio','Corto','Presión','Sistema de juego','Salida','Otro'];
-const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false};
+const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false, lista:null, luz:null, junto:false};
 VIEWS.pizarra = () => {
   const cat = App.ui.pcat || 'Todas', all = list('pizarras').filter(b => (App.staff || b.publicada) && (cat==='Todas' || b.cat===cat)).sort((a,b) => (b.creado||0)-(a.creado||0));
   return `<div class="head"><h1>Pizarra</h1>${ed('pizarra')?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
@@ -10,14 +10,14 @@ AFTER.pizarra = () => document.querySelectorAll('canvas[data-th]').forEach(c => 
 A.nuevaPizarra = () => dialog(`<h2>Nueva pizarra</h2><div class="pick">${[['vacia','Cancha vacía','Empieza desde cero'],['once','11 contra 11','Los dos equipos en 4-3-3'],['corto','Corto a favor','Con la salida y el remate animados'],['presion','Presión alta','Seis presionan la salida rival']].map(([k,t,d]) => `<button data-a="crearPizarra" data-k="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div><div class="row end"><button class="btn ghost" data-a="close">Cancelar</button></div>`);
 A.crearPizarra = el => { closeDialog(); const b = plantilla(el.dataset.k); b.nombre = 'Pizarra '+fShort(today()); if (innerHeight>innerWidth) b.court = {h:'v',mh:'mv'}[b.court]||b.court; openBoard(null, b, false); };
 A.verPizarra = el => openBoard(el.dataset.id, clone(S.pizarras[el.dataset.id]), !ed('pizarra'));
-function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, full:false, undo:[], redo:[], play:null, t:0, drag:null, changed:!id}); go('editor'); }
+function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, full:false, undo:[], redo:[], play:null, t:0, drag:null, changed:!id, luz:null, junto:false}); go('editor'); }
 
 VIEWS.editor = () => {
   if (!E.b) return empty('Abre una pizarra desde la lista.', '<button class="btn" data-a="go" data-r="pizarra">Ver pizarras</button>');
   const b = E.b;
   return `<div class="ed ${E.ro?'ro':''}"><div class="edtop"><button class="ic" data-a="salirPizarra" aria-label="Volver">${ICON.back}</button>
     ${E.ro?`<h1>${esc(b.nombre)}</h1>`:`<input id="bname" aria-label="Nombre de la pizarra" value="${esc(b.nombre)}" maxlength="70"><button class="btn" data-a="guardarPizarra">Guardar</button>`}<button class="ic" data-a="opciones" aria-label="${E.ro?'Exportar':'Cancha y opciones'}">${svg(TOOLIC.menu)}</button></div>
-  <div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Cancha"></canvas></div>
+  <div class="mid ${listaAbierta()?'conlista':''}" id="mid"><aside class="lista" id="lista" aria-label="Movimientos"></aside><div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Cancha"></canvas><button class="lbtn" data-a="verLista" aria-label="Ver la lista de movimientos">${svg(TOOLIC.lista)}</button></div></div>
   <div class="steps" id="steps"></div>${E.ro?'':'<div class="props" id="props"></div><div class="tbar" id="tools"></div>'}</div>`;
 };
 let G = null, stageRO = null;
@@ -41,7 +41,7 @@ function fit(){
 }
 function paint(){
   const c = $('#cv'); if (!c || !G || !E.b) return; const x = c.getContext('2d');
-  if (E.play!==null || E.t>0) { const f = frameAt(E.b,E.t); drawBoard(x,G,E.b,f.i,{pos:f.pos,g:f.g}); } else drawBoard(x,G,E.b,E.step,{sel:E.sel, draft:E.drag?.line, sombra:!E.ro});
+  if (E.play!==null || E.t>0) { const f = frameAt(E.b,E.t); drawBoard(x,G,E.b,f.i,{pos:f.pos,g:f.g}); } else drawBoard(x,G,E.b,E.step,{sel:E.sel, luz:E.luz, draft:E.drag?.line, sombra:!E.ro});
 }
 const cur = () => E.b.steps[E.step];
 
@@ -50,7 +50,7 @@ function snap(){ E.undo.push(JSON.stringify(E.b)); if (E.undo.length>60) E.undo.
 function keepDraft(){ clearTimeout(E.dt); E.dt = setTimeout(() => { if (E.b && !E.ro && E.changed) store.set('junior-borrador', {id:E.id, b:E.b, mode:App.mode}); }, 500); }
 function travel(from, to){
   if (!from.length) return; stopPlay(); to.push(JSON.stringify(E.b)); const {nombre,cat,publicada,modo,vel} = E.b;
-  E.b = {...JSON.parse(from.pop()), nombre, cat, publicada:!!publicada, modo:modo||'auto', vel:vel||1}; E.step = Math.min(E.step, E.b.steps.length-1); E.sel = null; fit(); paintSteps(); paintTools(); keepDraft();
+  E.b = {...JSON.parse(from.pop()), nombre, cat, publicada:!!publicada, modo:modo||'auto', vel:vel||1}; E.step = Math.min(E.step, E.b.steps.length-1); E.sel = null; E.luz = null; fit(); paintSteps(); paintTools(); keepDraft();
 }
 A.deshacer = () => travel(E.undo, E.redo); A.rehacer = () => travel(E.redo, E.undo);
 function change(fn){                        // lo que cambia en un paso se arrastra a los siguientes
@@ -94,7 +94,7 @@ function punta(p){ let b = null, bd = Math.max(radius(G)*1.25, 20)/G.k; for (con
 function down(e){
   if (E.play!==null || E.t>0) { stopPlay(); return; }
   if (E.drag) return;
-  e.preventDefault(); E.pid = e.pointerId; try { $('#cv').setPointerCapture(e.pointerId); } catch {}
+  E.luz = null; e.preventDefault(); E.pid = e.pointerId; try { $('#cv').setPointerCapture(e.pointerId); } catch {}
   const p = at(e), t = E.tool;
   if (t==='mover') {
     const z = item(E.sel), c = z && isZone(z) && cur().pos[z.id];
@@ -151,17 +151,12 @@ function addLine(l){
   if (l.t==='pase' || l.t==='libre') { const r = receptor(l, jug); if (r) l.to = r; }
   // Turno: en automático va después de lo último; por pasos, apenas puede partir.
   const hechas = acts(st), ult = Math.max(-1, ...hechas.map(turno));
-  if (E.b.modo!=='pasos') { const suelta = l.t==='despl' && hechas.find(q => turno(q)===ult && !q.obj && !q.to && q.t!=='tiro' && dist(fin(q),fin(l))<3.5); l.m = suelta && !hechas.some(q => turno(q)===ult && q.obj===jug) ? ult : ult+1; }
+  if (E.junto && hechas.length) { const c = hechas.find(q => turno(q)===ult && choca(q,l)); l.m = c ? ult+1 : ult; if (c) avisaChoque(c,l); }
+  else if (E.b.modo!=='pasos') { const suelta = l.t==='despl' && hechas.find(q => turno(q)===ult && !q.obj && !q.to && q.t!=='tiro' && dist(fin(q),fin(l))<3.5); l.m = suelta && !hechas.some(q => turno(q)===ult && q.obj===jug) ? ult : ult+1; }
   else { l.m = Math.max(-1, ...hechas.filter(q => (jug && (q.obj===jug||(q.to===jug&&conBola))) || (bola && q.ball===bola)).map(turno))+1; if (l.to) l.m = Math.max(l.m, ...hechas.filter(q => q.obj===l.to).map(turno)); }
   change(() => st.lines.push(l)); E.sel = l.id;
 }
 function insertStep(){ const s = newStep(endPos(cur())); E.b.steps.splice(E.step+1,0,s); E.step++; E.sel = null; }
-A.turno = el => {
-  const l = cur().lines.find(z => z.id===E.sel); if (!l) return; snap(); const m = turno(l), junto = acts(cur()).some(q => q!==l && turno(q)===m), v = el.dataset.v;
-  change(() => { l.m = v==='antes' ? m-(junto?.5:1.5) : v==='despues' ? m+(junto?.5:1.5) : v==='separar' ? m+.5 : m-1; });
-  if (v==='juntar' && turno(l)===m) toast('No se puede: es el mismo jugador o la misma pelota de la flecha anterior');
-  paint(); paintTools();
-};
 A.modo = () => { E.b.modo = E.b.modo==='pasos' ? 'auto' : 'pasos'; E.changed = true; keepDraft(); paintSteps(); toast(E.b.modo==='pasos' ? 'Por pasos: las flechas parten juntas. Toca "+ Paso" para seguir con lo que viene.' : 'Automático: cada flecha parte cuando termina la anterior.'); };
 FORMS.texto = id => { const i = id && item(id); return {title:i?'Editar texto':'Escribir en la cancha', fields:[{k:'txt',label:'Texto',req:1}], values:{txt:i?i.txt:''}, save:v => { if (i) { snap(); i.txt = v.txt; } else E.sel = addItem('texto', E.pend, {txt:v.txt}); E.tool = 'mover'; return 'Texto agregado'; }}; };
 FORMS.ficha = id => { const i = item(id); return {title:'Editar jugador', fields:[{k:'num',label:'Número',type:'number',half:1},{k:'name',label:'Nombre bajo la ficha',half:1}], values:{num:i.num,name:i.name||''}, save:v => { snap(); i.num = v.num ?? ''; i.name = v.name; }}; };
@@ -171,11 +166,12 @@ const TOOLIC = {
   ja:'<circle cx="12" cy="12" r="8" fill="#d8261c" stroke="#fff"/>', jb:'<circle cx="12" cy="12" r="8" fill="#fff" stroke="#10264d"/>', pa:'<rect x="5" y="5" width="14" height="14" fill="#d8261c" stroke="#fff"/>', pb:'<rect x="5" y="5" width="14" height="14" fill="#fff" stroke="#10264d"/>', persona:'<circle cx="12" cy="12" r="8" fill="#ffc629" stroke="#10264d"/>', bola:'<circle cx="12" cy="12" r="5" fill="#ffe45c" stroke="#111"/>', cono:'<path d="M12 4l7 15H5z" fill="#ff7a1a"/>', arco:'<path d="M4 18V7h16v11"/>',
   pase:'<path d="M3 12h15M14 7l6 5-6 5"/>', conduccion:'<path d="M2 12c2-6 4-6 5 0s3 6 5 0 3-3 5 0M16 8l5 4-5 4"/>', despl:'<path d="M3 12h13" stroke-dasharray="3 4"/><path d="M15 7l6 5-6 5"/>', tiro:'<path d="M3 9h11M3 15h11M14 5l7 7-7 7z"/>', libre:'<circle cx="6" cy="12" r="4"/><path d="M10 12h9M15 8l5 4-5 4"/>', recta:'<path d="M4 19L20 5"/>', flecha:'<path d="M4 19L19 6M12 6h7v7"/>', punteada:'<path d="M4 19L20 5" stroke-dasharray="3 4"/>', puntflecha:'<path d="M4 19L18 7" stroke-dasharray="3 4"/><path d="M12 6h7v7"/>', mano:'<path d="M3 16c4-12 6-10 8-3s5 5 10-5"/>', manopunt:'<path d="M3 16c4-12 6-10 8-3s5 5 10-5" stroke-dasharray="3 4"/>',
   circulo:'<circle cx="12" cy="12" r="8" fill="#ffc62955"/>', triangulo:'<path d="M12 4l9 16H3z" fill="#ffc62955"/>', rect:'<rect x="3" y="6" width="18" height="12" fill="#ffc62955"/>', texto:'<path d="M5 6V5h14v1M12 5v14M9 19h6"/>', mover:'<path d="M5 3l14 8-6 2-2 6z"/>', borrar:'<path d="M8 20h12M4 14l9-9 7 7-8 8H8z"/>', mas:'<path d="M12 5v14M5 12h14"/>', menu:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', agrandar:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', achicar:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'};
+TOOLIC.lista = '<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>'; TOOLIC.x = '<path d="M6 6l12 12M18 6L6 18"/>';
 const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const FIJAS = [['mover','Mover'],['ja','Rojo'],['jb','Blanco'],['bola','Pelota'],['mas','Más'],['pase','Pase'],['conduccion','Conducción'],['despl','Desplazar'],['tiro','Tiro'],['borrar','Borrar']];
 const OTRAS = [['Piezas',['pa','pb','persona','cono','arco']],['Flechas y líneas',['libre','flecha','puntflecha','recta','punteada','mano','manopunt']],['Zonas y texto',['circulo','rect','triangulo','texto']]];
 const nomTool = k => PIECES[k] || LINES[k]?.n || ZONES[k] || 'Texto';
-const botTool = (k, n, on) => `<button class="tool ${on?'on':''}" aria-pressed="${!!on}" data-a="${k==='mas'?'masTools':'tool'}" data-t="${k}">${svg(TOOLIC[k])}<span>${n}</span></button>`;
+const botTool = (k, n, on) => `<button class="tool ${on?'on':''}" aria-pressed="${!!on}" data-a="${k==='mas'?'masTools':'tool'}" data-t="${k}" aria-label="${n}">${svg(TOOLIC[k])}<span>${n}</span></button>`;
 A.masTools = () => dialog(`${OTRAS.map(([t,ks]) => `<h3>${t}</h3><div class="tgrid">${ks.map(k => botTool(k,nomTool(k),E.tool===k)).join('')}</div>`).join('')}<div class="row end"><button class="btn ghost" data-a="close">Cerrar</button></div>`, 'mast');
 function pista(){
   const t = E.tool; if (t==='mover') return cur().lines.length ? 'Arrastra un jugador o la punta de una flecha.' : 'Arrastra para mover. Toca algo para editarlo.';
@@ -183,13 +179,124 @@ function pista(){
   return t==='despl' ? 'Arrastra desde un jugador hasta donde corre.' : LINES[t].act ? 'Arrastra desde el jugador con la pelota.' : 'Arrastra para dibujar.';
 }
 function paintTools(){
-  const el = $('#tools'); if (!el) return; const extra = !FIJAS.some(f => f[0]===E.tool);
+  paintList(); const el = $('#tools'); if (!el) return; const extra = !FIJAS.some(f => f[0]===E.tool);
   el.innerHTML = FIJAS.map(([k,n]) => k==='mas' && extra ? `<button class="tool on" data-a="masTools">${svg(TOOLIC[E.tool])}<span>${nomTool(E.tool)}</span></button>` : botTool(k,n,E.tool===k)).join('');
-  const i = item(E.sel), l = !i && cur().lines.find(z => z.id===E.sel), ms = turnos(cur()), n = l && (l.obj||l.ball) ? ms.indexOf(turno(l)) : -1, junto = n>=0 && acts(cur()).filter(q => turno(q)===turno(l)).length>1;
+  const i = item(E.sel), l = !i && cur().lines.find(z => z.id===E.sel);
+  const sw = LINES[E.tool]?.act ? `<button class="btn ghost junto ${E.junto?'on':''}" role="switch" aria-checked="${E.junto}" data-a="junto"><i></i>Junto con el anterior</button>` : '';
   const bt = (a,t,v='') => `<button class="btn ghost" data-a="${a}" ${v?`data-v="${v}"`:''}>${t}</button>`;
-  $('#props').innerHTML = `<div class="scroll">${i||l?`${n>=0&&ms.length>1||junto?`<b>Orden ${n+1}/${ms.length}</b>${n>0||junto?bt('turno','Antes','antes'):''}${n<ms.length-1||junto?bt('turno','Después','despues'):''}${junto?bt('turno','Separar','separar'):n>0?bt('turno',`A la vez que la ${n}`,'juntar'):''}`:''}${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button>${bt('tam','Más grande','1.25')}${bt('tam','Más chico','0.8')}`:''}${i?.t==='arco'?bt('girar','Girar'):''}<button class="btn ghost danger" data-a="borrarSel">Borrar</button><span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span>`:`<span class="hint">${pista()}</span>`}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button>${botFull()}`;
+  $('#props').innerHTML = `<div class="scroll">${sw}${i||l?`${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button>${bt('tam','Más grande','1.25')}${bt('tam','Más chico','0.8')}`:''}${i?.t==='arco'?bt('girar','Girar'):''}<button class="btn ghost danger" data-a="borrarSel">Borrar</button><span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span>`:`<span class="hint">${pista()}</span>`}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button>${botFull()}`;
 }
-A.tool = el => { closeDialog(); E.tool = el.dataset.t; if (E.play!==null||E.t>0) stopPlay(); E.sel = null; paint(); paintTools(); };
+A.tool = el => { closeDialog(); E.tool = el.dataset.t; if (E.play!==null||E.t>0) stopPlay(); E.sel = null; E.luz = null; paint(); paintTools(); };
+
+/* ----- Lista de movimientos ----- */
+const listaAbierta = () => E.lista ?? (innerWidth>=700 && innerHeight>520);
+A.verLista = () => { E.lista = !listaAbierta(); $('#mid').classList.toggle('conlista', E.lista); paintList(); };
+A.junto = () => { E.junto = !E.junto; paintTools(); };
+function quienes(st){                       // cada fila con su jugador; un pase o un tiro lo hace quien tenía la pelota
+  const p = {...st.pos};
+  return grupos(st).map(g => { const r = g.map(l => ({l, id:l.obj || p[l.ball] && near(p[l.ball], p, isPlayer, 3.6)})); g.forEach(l => llegar(p,l)); return r; });
+}
+const nombre = i => i.num!==undefined && i.num!=='' ? 'el '+i.num : i.name || (i.t==='pa'||i.t==='pb' ? 'el portero' : i.t==='persona' ? 'una persona' : 'un jugador');
+const de = i => nombre(i).startsWith('el ') ? 'del '+nombre(i).slice(3) : 'de '+nombre(i);
+const al = i => nombre(i).startsWith('el ') ? 'al '+nombre(i).slice(3) : 'a '+nombre(i);
+function frase({l, id}){
+  const q = item(id), to = l.to && item(l.to);
+  if (l.t==='despl') return q ? nombre(q)+' se desplaza' : 'desplazamiento';
+  return LINES[l.t].n+(q?' '+de(q):'')+((l.t==='pase'||l.t==='libre')&&to ? ' '+al(to) : '');
+}
+const mayus = t => t[0].toUpperCase()+t.slice(1);
+const punto = id => { const i = item(id); return i ? i.color || TEAMCOL[i.t==='persona'?'N':i.t.endsWith('a')?'A':'B'] : '#ffe45c'; };
+function avisaChoque(a, b){
+  const i = a.obj && a.obj===b.obj && item(a.obj);
+  toast(`${i ? mayus(nombre(i)) : 'La pelota'} no puede hacer dos cosas a la vez. Quedaron seguidas.`);
+}
+function paintList(){
+  const el = $('#lista'); if (!el || !E.b) return;
+  const b = E.b, y = el.querySelector('.lbody')?.scrollTop || 0, varios = b.steps.length>1, hay = b.steps.some(s => acts(s).length);
+  $('#mid').classList.toggle('sinmov', E.ro && !hay);
+  const html = b.steps.map((st,s) => {
+    const filas = quienes(st).map((g,k) => {
+      const on = E.play===null && s===E.step && g.some(({l}) => l.id===E.sel || E.luz?.includes(l.id));
+      const bts = (on?`<button class="btn" data-a="desde" data-s="${s}" data-k="${k}">${ICON.play}Desde aquí</button>`:'') + (!E.ro&&k>0?`<button class="btn ghost" data-a="conAnterior" data-s="${s}" data-k="${k}">Con el anterior</button>`:'');
+      return `<li class="fila ${on?'on':''}" data-a="fila" data-drop data-s="${s}" data-k="${k}" data-m="${turno(g[0].l)}"><button class="num" ${E.ro?'':'data-grip="fila"'} aria-label="Movimiento ${k+1}">${k+1}</button><div class="movs">${g.map((x,n) => `<div class="mov"><button data-a="fila" data-s="${s}" data-k="${k}" data-id="${esc(x.l.id)}"><i style="background:${esc(punto(x.id))}"></i><span>${n?'+ '+esc(frase(x)):esc(mayus(frase(x)))}</span></button>${E.ro?'':`<span class="grip" data-grip="mov" data-id="${esc(x.l.id)}" aria-hidden="true">⠿</span>`}</div>`).join('')}${bts?`<div class="acc">${bts}</div>`:''}</div></li>`;
+    }).join('');
+    return (varios?`<li class="titulo" data-drop data-s="${s}">Paso ${s+1}</li>`:'') + (filas || (varios?`<li class="vacio" data-drop data-s="${s}">Sin movimientos</li>`:''));
+  }).join('');
+  el.innerHTML = `<div class="lhead"><b>Movimientos</b><button class="ic" data-a="verLista" aria-label="Ocultar la lista">${svg(TOOLIC.x)}</button></div><div class="lbody">${hay?'':`<p class="hint">${E.ro?'Esta pizarra no tiene movimientos.':'Dibuja un pase, una conducción o un desplazamiento y aparecerá aquí.'}</p>`}<ol>${html}</ol></div>`;
+  el.querySelector('.lbody').scrollTop = y;
+}
+function marcaFila(){                       // fila que se está reproduciendo
+  const el = $('#lista'); if (!el) return; const f = E.play!==null || E.t>0 ? frameAt(E.b,E.t) : null;
+  el.querySelectorAll('.fila').forEach(li => { const on = !!f && +li.dataset.s===f.i && +li.dataset.m===f.g;
+    if (on && !li.classList.contains('sonando')) { const c = el.querySelector('.lbody'), r = li.getBoundingClientRect(), z = c.getBoundingClientRect(); if (r.top<z.top || r.bottom>z.bottom) c.scrollTop += r.top-z.top-8; }
+    li.classList.toggle('sonando', on); });
+}
+A.fila = el => {
+  stopPlay(); E.step = +el.dataset.s; const ids = grupos(cur())[+el.dataset.k].map(l => l.id);
+  E.luz = ids; E.sel = el.dataset.id || (ids.length===1 ? ids[0] : null); paint(); paintSteps(); paintTools();
+};
+A.desde = el => { stopPlay(); const s = +el.dataset.s; E.volver = E.step = s; E.t = inicio(E.b, s, +el.dataset.k)+.001; A.play(); };
+A.conAnterior = el => { const s = +el.dataset.s, k = +el.dataset.k; acomodar(grupos(E.b.steps[s])[k].map(l => l.id), {s, k:k-1, w:'junto'}); };
+/* Mueve movimientos en la lista. d: paso s, fila k (null = al final) y w: 'junto', 'antes' o 'despues'. */
+function acomodar(ids, d){
+  stopPlay(); const G = E.b.steps.map(grupos), firma = x => JSON.stringify(x.map(gs => gs.map(g => g.map(l => l.id).sort())));
+  const antes = firma(G), mov = G.flat(2).filter(l => ids.includes(l.id)), ref = d.k===null ? null : G[d.s][d.k]; if (!mov.length) return;
+  let w = d.w, choque = null;
+  if (w==='junto') { for (const a of ref) if (!mov.includes(a)) { const b = mov.find(z => choca(a,z)); if (b) { choque = [a,b]; w = 'despues'; break; } } }
+  if (w==='junto' && mov.every(l => ref.includes(l))) return;
+  G.forEach(gs => gs.forEach(g => { for (let i=g.length-1;i>=0;i--) if (mov.includes(g[i])) g.splice(i,1); }));
+  if (w==='junto') ref.push(...mov); else G[d.s].splice(ref ? G[d.s].indexOf(ref)+(w==='despues'?1:0) : G[d.s].length, 0, mov);
+  const N = G.map(gs => gs.filter(g => g.length));
+  const conBola = G.flat(2).filter(l => l.t==='conduccion' && l.ball);
+  if (firma(N)!==antes) {
+    snap(); change(() => E.b.steps.forEach((st,i) => { const l = N[i].flat(); N[i].forEach((g,m) => g.forEach(z => z.m = m));
+      st.lines = [...st.lines.filter(z => !(z.obj||z.ball) || l.includes(z)), ...l.filter(z => !st.lines.includes(z))]; }));
+    E.step = d.s; E.sel = mov.length===1 ? mov[0].id : null; E.luz = mov.map(l => l.id);
+  }
+  const sin = conBola.find(l => !l.ball);
+  if (sin) toast(`Ojo: en ese momento ${nombre(item(sin.obj))} todavía no tiene la pelota.`);
+  else if (choque) avisaChoque(...choque); else if (w==='junto' && mov.some(l => l.m!==ref[0].m)) toast('No pueden ir a la vez. Quedaron seguidas.');
+  paint(); paintSteps(); paintTools();
+}
+
+/* Arrastrar en la lista (con el dedo o el mouse, desde el número o el asa) */
+let D = null;
+const soltarEn = (x, y) => {
+  const t = document.elementFromPoint(x,y); if (!t?.closest('#lista')) return {fuera:true};
+  const li = t.closest('[data-drop]');
+  if (!li) { const s = E.b.steps.length-1; return t.closest('.lbody') ? {s, k:null, w:'despues', li:null} : null; }
+  const s = +li.dataset.s;
+  if (li.classList.contains('titulo')) return grupos(E.b.steps[s]).length ? {s, k:0, w:'antes', li} : {s, k:null, w:'antes', li};
+  if (li.classList.contains('vacio')) return {s, k:null, w:'antes', li};
+  const r = li.getBoundingClientRect(), f = (y-r.top)/r.height; return {s, k:+li.dataset.k, w:f<.28?'antes':f>.72?'despues':'junto', li};
+};
+function marcaDestino(d){
+  document.querySelectorAll('#lista [data-w]').forEach(e => delete e.dataset.w);
+  if (d?.li) d.li.dataset.w = d.li.classList.contains('fila') ? d.w : 'junto';
+}
+function finArrastre(){ clearInterval(D.iv); D.fantasma?.remove(); marcaDestino(null); D = null; }
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest?.('#lista [data-grip]'); if (!h || D || E.ro) return;
+  e.preventDefault(); const li = h.closest('.fila'), s = +li.dataset.s, k = +li.dataset.k;
+  D = {pid:e.pointerId, x:e.clientX, y:e.clientY, s, k, fila:h.dataset.grip==='fila', ids:h.dataset.grip==='fila' ? grupos(E.b.steps[s])[k].map(l => l.id) : [h.dataset.id], txt:(h.dataset.grip==='fila' ? li.querySelector('.movs') : h.parentElement).querySelectorAll('span:not(.grip)')};
+});
+addEventListener('pointermove', e => {
+  if (!D || e.pointerId!==D.pid) return;
+  if (!D.fantasma) { if (Math.hypot(e.clientX-D.x, e.clientY-D.y)<7) return; stopPlay();
+    D.fantasma = document.body.appendChild(Object.assign(document.createElement('div'), {className:'fantasma', textContent:[...D.txt].map(s => s.textContent).join(' ')}));
+    D.iv = setInterval(() => { if (D.dir) $('#lista .lbody').scrollTop += D.dir*9; }, 30); }
+  D.fantasma.style.transform = `translate(${Math.min(e.clientX+12, innerWidth-D.fantasma.offsetWidth-4)}px,${e.clientY-44}px)`;
+  const r = $('#lista .lbody').getBoundingClientRect(); D.dir = e.clientX>r.left && e.clientX<r.right ? (e.clientY<r.top+34?-1:e.clientY>r.bottom-34?1:0) : 0;
+  marcaDestino(soltarEn(e.clientX, e.clientY));
+});
+addEventListener('pointerup', e => {
+  if (!D || e.pointerId!==D.pid) return; const {ids, s, k, fantasma} = D, d = fantasma && soltarEn(e.clientX, e.clientY); finArrastre(); if (!fantasma) return;
+  const traga = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', traga, {capture:true, once:true}); setTimeout(() => removeEventListener('click', traga, true), 0);   // soltar no es tocar
+  if (!d) return;
+  if (!d.fuera) acomodar(ids, d);
+  else if (grupos(E.b.steps[s])[k].length>ids.length) acomodar(ids, {s, k, w:'despues'});   // sacarlo de la lista lo separa
+});
+addEventListener('pointercancel', e => { if (D && e.pointerId===D.pid) finArrastre(); });
 
 /* ----- Opciones: cancha, publicación y exportar ----- */
 const VISTAS = {completa:['h','v'], media:['mh','mv'], area:['a','a']};
@@ -216,7 +323,7 @@ A.borrarSel = () => {
   snap(); const id = E.sel;
   if (item(id)) { E.b.items = E.b.items.filter(i => i.id!==id); E.b.steps.forEach(s => { delete s.pos[id]; s.lines = s.lines.filter(l => l.obj!==id && !(l.ball===id && !l.obj)); s.lines.forEach(l => { if (l.ball===id) delete l.ball; }); }); }
   else change(() => { cur().lines = cur().lines.filter(l => l.id!==id); });
-  E.sel = null; paint(); paintTools();
+  E.sel = null; E.luz = null; paint(); paintTools();
 };
 
 const VELS = [.5,.75,1,1.5,2];
@@ -226,17 +333,17 @@ function paintSteps(){
   const on = el.querySelector('.chip.on'); if (on) { const p = on.parentElement; if (on.offsetLeft+on.offsetWidth+90>p.scrollLeft+p.clientWidth || on.offsetLeft<p.scrollLeft) p.scrollLeft = on.offsetLeft-20; }
 }
 A.vel = () => { const b = E.b, v = VELS[(VELS.indexOf(b.vel||1)+1)%VELS.length]; E.t *= (b.vel||1)/v; b.vel = v; if (!E.ro) { E.changed = true; keepDraft(); } paintSteps(); };
-A.paso = el => { stopPlay(); E.step = +el.dataset.i; E.sel = null; paint(); paintSteps(); paintTools(); };
-A.masPaso = () => { stopPlay(); snap(); insertStep(); paint(); paintSteps(); paintTools(); };
-A.menosPaso = () => { stopPlay(); snap(); E.b.steps.splice(E.step,1); E.step = Math.max(0,E.step-1); E.sel = null; paint(); paintSteps(); paintTools(); };
-function stopPlay(){ if (E.play!==null) cancelAnimationFrame(E.play); const was = E.play!==null || E.t>0; E.play = null; E.t = 0; if (was && $('#cv') && E.b) { paint(); paintSteps(); } }
+A.paso = el => { stopPlay(); E.step = +el.dataset.i; E.sel = null; E.luz = null; paint(); paintSteps(); paintTools(); };
+A.masPaso = () => { stopPlay(); snap(); E.luz = null; insertStep(); paint(); paintSteps(); paintTools(); };
+A.menosPaso = () => { stopPlay(); snap(); E.b.steps.splice(E.step,1); E.step = Math.max(0,E.step-1); E.sel = null; E.luz = null; paint(); paintSteps(); paintTools(); };
+function stopPlay(){ if (E.play!==null) cancelAnimationFrame(E.play); const was = E.play!==null || E.t>0; E.play = null; E.t = 0; if (was && $('#cv') && E.b) { paint(); paintSteps(); marcaFila(); } }
 A.play = () => {
   if (E.play!==null) { cancelAnimationFrame(E.play); E.play = null; paintSteps(); return; }
-  E.sel = null; if (E.t===0) E.volver = E.step; let last = performance.now(), shown = -1;
+  E.sel = null; E.luz = null; if (E.t===0) E.volver = E.step; let last = performance.now(), shown = -1;
   const tick = now => {
     const tot = duration(E.b); E.t = Math.min(tot, E.t+Math.max(0,Math.min(.1,(now-last)/1000))); last = now; const f = frameAt(E.b,E.t).i;
     if (f!==shown) { shown = E.step = f; paintSteps(); }
-    paint();
+    paint(); marcaFila();
     if (E.t<tot && $('#cv')) E.play = requestAnimationFrame(tick); else { E.play = null; E.t = 0; E.step = E.ro ? 0 : Math.min(E.volver||0, E.b.steps.length-1); paint(); paintSteps(); paintTools(); }
   };
   E.play = requestAnimationFrame(tick); paintTools();
