@@ -1,0 +1,16 @@
+/* perfil del jugador */
+.marca{color:var(--mut);font-size:14px}.rows .mk{margin:0;flex:none}
+.linea{display:block;width:100%;max-width:260px;height:auto;margin:8px 0 2px;overflow:visible}.linea path{fill:none;stroke:var(--red);stroke-width:2}.linea circle{fill:var(--red);stroke:var(--bg);stroke-width:2}.linea .toca{fill:transparent;stroke:none}
+.camb{font-weight:600}
+.tag.pend{background:var(--yel);color:#2b2000}.inj .head{justify-content:flex-start;gap:6px 8px}.inj .head h3{flex:1 0 auto;max-width:100%}.inj .head .tag{max-width:none}.priva .falta{color:var(--redt)}.card+.card{margin-top:12px}
+.priv{display:grid;gap:10px;margin:12px 0}dialog.priva>.row{position:sticky;bottom:-22px;background:var(--bg);padding:12px 0;margin-bottom:-12px}
+/* cuestionarios */
+.cq{display:grid;gap:22px}.cq fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}.cq legend{font:700 21px/1.15 var(--disp);padding:0 0 8px}.cq .falta legend{color:var(--redt)}
+.cq>.btn{min-height:52px;font-size:18px}
+.esc{display:grid;gap:7px;grid-template-columns:repeat(5,minmax(0,1fr))}.esc.sn{grid-template-columns:1fr 1fr}.esc button,.alt button{min-height:52px;border-radius:8px;background:var(--soft);font-weight:700;font-size:18px;text-align:center}.alt{display:grid;gap:7px}.alt button{padding:8px 14px;font-size:16px;text-align:left}
+.esc .on,.alt .on{background:var(--turf);color:#fff}.ext{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
+.cqt th:not(.name){min-width:92px;white-space:normal}.cqt.cort th:not(.name){min-width:56px}
+.rows li:has(>button.link){display:flex;gap:14px;align-items:center;min-height:60px;padding:4px}.rows li>button.link{display:block;width:auto;min-height:44px;padding:0 4px;flex:none}
+.ced{display:grid;gap:14px}.ced h2{margin-top:14px}.ced .fields{width:100%}.ced .seg{justify-self:start}.ced>.btn{justify-self:start}.ced .link:disabled{opacity:.35}
+.marcas{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0 12px}.chips.envuelve{flex-wrap:wrap}.ced input[type=date]{width:auto;min-width:160px}.ced .fields input[type=date]{width:100%}
+@media(min-width:760px){.esc.n10{grid-template-columns:repeat(10,minmax(0,1fr))}.cq{max-width:640px}}

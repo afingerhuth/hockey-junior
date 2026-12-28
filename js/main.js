@@ -50,6 +50,7 @@ async function start(saved){
   const dr = ed('pizarra') && store.get('junior-borrador'), mine = dr?.b && dr.mode===App.mode;
   if (saved?.route==='editor' && mine) Object.assign(E,{id:dr.id,b:dr.b,ro:false,changed:true});
   started = true; route();
+  if (pedirPrivacidad()) return;
   if (saved?.form) { try { openForm(saved.form.kind, saved.form.id, saved.form.draft); } catch {} }
   else if (mine && App.route!=='editor') dialog(`<h2>Quedó una pizarra sin guardar</h2><p>"${esc(dr.b.nombre)}" tiene cambios que no alcanzaste a guardar.</p><div class="row end"><button class="btn ghost" data-a="noBorrador">Descartar</button><button class="btn" data-a="siBorrador">Seguir editando</button></div>`);
   else setTimeout(avisoHoy, App.mode==='real'?1800:500);
