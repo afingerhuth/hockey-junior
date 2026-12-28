@@ -14,7 +14,7 @@ const LINES = {
   recta:{n:'Recta',straight:1}, flecha:{n:'Flecha',straight:1}, punteada:{n:'Punteada',straight:1}, puntflecha:{n:'Punteada con flecha',straight:1}, mano:{n:'Mano alzada'}, manopunt:{n:'Curva punteada'},
 };
 const PIECES = {ja:'Equipo rojo', jb:'Equipo blanco', pa:'Portero rojo', pb:'Portero blanco', persona:'Persona', bola:'Pelota', cono:'Cono', lenteja:'Lenteja', neumatico:'Neumático', barrera:'Barrera', arco:'Arquito'};
-const ZONES = {circulo:'Círculo', triangulo:'Triángulo', rect:'Rectángulo'};
+const ZONES = {circulo:'Círculo', triangulo:'Triángulo', rect:'Rectángulo', poligono:'Forma libre'};
 const isPlayer = i => ['ja','jb','pa','pb','persona'].includes(i.t), isZone = i => i.t in ZONES;
 const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
 
@@ -127,15 +127,17 @@ function caja(x, g, i){      // texto, arquito y barrera se toman por su rectán
   if (i.t==='arco') return {w:r*1.1*z, h:r*.6*z, a};
   return null;
 }
+const verticesDe = (i, c) => i.pts.map(([dx,dy]) => [c[0]+dx, c[1]+dy]);       // forma libre: puntos respecto de su centro
+function dentro(p, v){ let si = false; for (let a=0,b=v.length-1;a<v.length;b=a++) if ((v[a][1]>p[1])!==(v[b][1]>p[1]) && p[0]<(v[b][0]-v[a][0])*(p[1]-v[a][1])/(v[b][1]-v[a][1])+v[a][0]) si = !si; return si; }
 function drawItem(x, g, i, at, o={}){
   const p = g.s(at), r = radius(g); x.save(); if (o.alpha) x.globalAlpha = o.alpha;
   if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 14; }
   if (isZone(i)) {
     x.beginPath();
     if (i.t==='circulo') x.ellipse(p[0],p[1],(g.c.rot?i.h:i.w)/2*g.k,(g.c.rot?i.w:i.h)/2*g.k,0,0,7);
-    else { zonePts(i,at).forEach((q,n) => { const z = g.s(q); n?x.lineTo(...z):x.moveTo(...z); }); x.closePath(); }
+    else { (i.t==='poligono' ? verticesDe(i,at) : zonePts(i,at)).forEach((q,n) => { const z = g.s(q); n?x.lineTo(...z):x.moveTo(...z); }); x.closePath(); }
     x.fillStyle = x.strokeStyle = i.color||'#ffc629'; x.globalAlpha = .28; x.fill(); x.globalAlpha = 1; x.lineWidth = o.sel?3:1.6; x.stroke();
-    if (o.sel) { const h = g.s([at[0]+i.w/2,at[1]+i.h/2]); x.shadowBlur = 0; x.beginPath(); x.arc(h[0],h[1],9,0,7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#111'; x.stroke(); }
+    if (o.sel) for (const q of i.t==='poligono' ? verticesDe(i,at) : [[at[0]+i.w/2,at[1]+i.h/2]]) { const h = g.s(q); x.shadowBlur = 0; x.beginPath(); x.arc(h[0],h[1],i.t==='poligono'?7:9,0,7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#111'; x.stroke(); }
   } else if (i.t==='texto') {
     x.translate(...p); x.rotate((i.rot||0)*Math.PI/180); x.font = LETRA(g,i); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = i.color||(o.light?'#111827':'#fff'); x.fillText(i.txt,0,0);
     if (o.sel) { const c = caja(x,g,i); x.shadowBlur = 0; x.setLineDash([5,4]); x.lineWidth = 1.5; x.strokeStyle = '#ffc629'; x.strokeRect(-c.w-7,-c.h-4,2*c.w+14,2*c.h+8); }
