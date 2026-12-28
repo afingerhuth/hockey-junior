@@ -296,8 +296,16 @@ async function cargarRespaldo(f){
   // Un perfil vuelve solo si su cuenta existe y es del mismo jugador: los ids de otra copia de la app no calzan.
   for (const c of COLS) { for (const [i,x] of Object.entries(isObj(d?.[c])?d[c]:{})) if (isObj(x) && (c!=='perfiles' || (x.jugador && suya[i]===x.jugador))) ops.push({op:c==='config'?'mezclar':'poner', c, i, d:c==='config'?{...x,real:true}:x}); }
   if (!Object.keys(d?.jugadores||{}).length) return toast('Ese archivo no es un respaldo de la app');
+  // Lo que ya existe y es distinto no se pisa sin preguntar.
+  const igual = (a,b) => { if (!isObj(a) || !isObj(b)) return JSON.stringify(a)===JSON.stringify(b); const k = new Set([...Object.keys(a),...Object.keys(b)]); return [...k].every(x => igual(a[x],b[x])); };
+  await App.srv.pedir(); const nuevas = ops.filter(o => !S[o.c][o.i] || o.c==='config' && o.i==='app'), cambian = ops.filter(o => !nuevas.includes(o) && !igual(S[o.c][o.i],o.d));
+  if (cambian.length) { aCargar = {nuevas, cambian}; return dialog(`<h2>Ya hay datos en la app</h2><p>${cambian.length===1?'1 registro es distinto':cambian.length+' registros son distintos'} en el respaldo. ¿Qué hacemos con ${cambian.length===1?'él':'ellos'}?</p><div class="row"><button class="btn" data-a="cargarNuevas">Dejar lo que está en la app</button><button class="btn ghost" data-a="cargarTodo">Usar lo del respaldo</button><button class="btn ghost" data-a="close">Cancelar</button></div>`); }
+  subirOps(nuevas);
+}
+let aCargar = null; A.cargarNuevas = () => subirOps(aCargar.nuevas); A.cargarTodo = () => subirOps([...aCargar.nuevas,...aCargar.cambian]);
+async function subirOps(ops){
   dialog('<h2>Cargando el respaldo</h2><progress max="100"></progress>');
-  try { for (let k=0;k<ops.length;k+=100) await App.srv.api('escribir',{ops:ops.slice(k,k+100)}); await App.srv.pedir(); closeDialog(); toast(`Respaldo cargado: ${ops.length} registros`); } catch (e) { closeDialog(); toast('No se pudo cargar todo: '+e.message); }
+  try { for (let k=0;k<ops.length;k+=100) await App.srv.api('escribir',{ops:ops.slice(k,k+100)}); await App.srv.pedir(); closeDialog(); toast(`Respaldo cargado: ${players().length} jugadores y ${sesiones().length} actividades`); } catch (e) { closeDialog(); toast('No se pudo cargar todo: '+e.message); }
 }
 // Permisos: se guardan en config/permisos y la base los aplica de inmediato a todas las cuentas.
 const faltaBase = t => window.JUNIOR_BASE===1 ? `<h1>${t}</h1><div class="band"><b>Falta un paso en Supabase</b><span>Esta pantalla se activa cuando se instalan los permisos en la base.</span></div>` : '';
