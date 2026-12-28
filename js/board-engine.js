@@ -13,7 +13,7 @@ const LINES = {
   pase:{n:'Pase',act:1,straight:1}, conduccion:{n:'Conducción',act:1}, despl:{n:'Desplazamiento',act:1}, tiro:{n:'Tiro al arco',act:1,straight:1}, libre:{n:'Tiro libre',act:1,straight:1},
   recta:{n:'Recta',straight:1}, flecha:{n:'Flecha',straight:1}, punteada:{n:'Punteada',straight:1}, puntflecha:{n:'Punteada con flecha',straight:1}, mano:{n:'Mano alzada'}, manopunt:{n:'Curva punteada'},
 };
-const PIECES = {ja:'Equipo rojo', jb:'Equipo blanco', pa:'Portero rojo', pb:'Portero blanco', persona:'Persona', bola:'Pelota', cono:'Cono', arco:'Arquito'};
+const PIECES = {ja:'Equipo rojo', jb:'Equipo blanco', pa:'Portero rojo', pb:'Portero blanco', persona:'Persona', bola:'Pelota', cono:'Cono', lenteja:'Lenteja', neumatico:'Neumático', barrera:'Barrera', arco:'Arquito'};
 const ZONES = {circulo:'Círculo', triangulo:'Triángulo', rect:'Rectángulo'};
 const isPlayer = i => ['ja','jb','pa','pb','persona'].includes(i.t), isZone = i => i.t in ZONES;
 const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
@@ -118,6 +118,15 @@ function drawLine(x, g, l, o={}){
 }
 const radius = g => Math.max(7.5, Math.min(1.25*g.k, 17, Math.max(g.w,g.h)*.02));
 function zonePts(i, c){ const a = i.w/2, b = i.h/2; return i.t==='triangulo' ? [[c[0]+a,c[1]],[c[0]-a,c[1]-b],[c[0]-a,c[1]+b]] : [[c[0]-a,c[1]-b],[c[0]+a,c[1]-b],[c[0]+a,c[1]+b],[c[0]-a,c[1]+b]]; }
+const LETRA = (g,i) => `700 ${Math.max(13,radius(g)*1.15)*(i.size||1)}px Barlow, sans-serif`;
+function caja(x, g, i){      // texto, arquito y barrera se toman por su rectángulo: mitad del ancho y del alto en px, y giro
+  const r = radius(g), z = i.size||1;
+  if (i.t==='texto') { x.save(); x.font = LETRA(g,i); const w = x.measureText(i.txt).width; x.restore(); return {w:w/2, h:Math.max(13,r*1.15)*z*.62, a:(i.rot||0)*Math.PI/180}; }
+  const a = ((i.rot||0)+g.giro)*Math.PI/180;
+  if (i.t==='barrera') return {w:r*2*z, h:r*.3, a};
+  if (i.t==='arco') return {w:r*1.1*z, h:r*.6*z, a};
+  return null;
+}
 function drawItem(x, g, i, at, o={}){
   const p = g.s(at), r = radius(g); x.save(); if (o.alpha) x.globalAlpha = o.alpha;
   if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 14; }
@@ -128,10 +137,15 @@ function drawItem(x, g, i, at, o={}){
     x.fillStyle = x.strokeStyle = i.color||'#ffc629'; x.globalAlpha = .28; x.fill(); x.globalAlpha = 1; x.lineWidth = o.sel?3:1.6; x.stroke();
     if (o.sel) { const h = g.s([at[0]+i.w/2,at[1]+i.h/2]); x.shadowBlur = 0; x.beginPath(); x.arc(h[0],h[1],9,0,7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#111'; x.stroke(); }
   } else if (i.t==='texto') {
-    const z = i.size||1; x.font = `700 ${Math.max(13,r*1.15)*z}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = i.color||(o.light?'#111827':'#fff'); x.fillText(i.txt,p[0],p[1]);
+    x.translate(...p); x.rotate((i.rot||0)*Math.PI/180); x.font = LETRA(g,i); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = i.color||(o.light?'#111827':'#fff'); x.fillText(i.txt,0,0);
+    if (o.sel) { const c = caja(x,g,i); x.shadowBlur = 0; x.setLineDash([5,4]); x.lineWidth = 1.5; x.strokeStyle = '#ffc629'; x.strokeRect(-c.w-7,-c.h-4,2*c.w+14,2*c.h+8); }
   } else if (i.t==='bola') { x.beginPath(); x.arc(p[0],p[1],r*.42,0,7); x.fillStyle = i.color||'#ffe45c'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#111'; x.stroke(); }
   else if (i.t==='cono') { x.beginPath(); x.moveTo(p[0],p[1]-r*.65); x.lineTo(p[0]+r*.6,p[1]+r*.5); x.lineTo(p[0]-r*.6,p[1]+r*.5); x.closePath(); x.fillStyle = i.color||'#ff7a1a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.stroke(); }
-  else if (i.t==='arco') { x.translate(...p); x.rotate(((i.rot||0)+g.giro)*Math.PI/180); x.lineWidth = Math.max(2.5,r*.22); x.strokeStyle = i.color||'#ffc629'; x.beginPath(); x.moveTo(-r*1.1,r*.6); x.lineTo(-r*1.1,-r*.5); x.lineTo(r*1.1,-r*.5); x.lineTo(r*1.1,r*.6); x.stroke(); }
+  else if (i.t==='lenteja') { const c = i.color||'#c6f135'; x.beginPath(); x.arc(p[0],p[1],r*.55,0,7); x.fillStyle = c; x.fill(); x.shadowBlur = 0; x.lineWidth = o.sel?2.5:1.2; x.strokeStyle = o.sel?'#ffc629':'#10264d'; x.stroke(); x.beginPath(); x.arc(p[0],p[1],r*.18,0,7); x.fillStyle = '#10264d'; x.fill(); }
+  else if (i.t==='neumatico') { x.beginPath(); x.arc(p[0],p[1],r*.68,0,7); x.lineWidth = r*.42; x.strokeStyle = i.color||'#15171c'; x.stroke(); x.shadowBlur = 0; x.lineWidth = 1.2; x.strokeStyle = o.sel?'#ffc629':'#c9ced8'; for (const k of [.89,.47]) { x.beginPath(); x.arc(p[0],p[1],r*k,0,7); x.stroke(); } }
+  else if (i.t==='barrera') { const c = caja(x,g,i); x.translate(...p); x.rotate(c.a); x.fillStyle = i.color||'#b9803f'; x.fillRect(-c.w,-c.h,2*c.w,2*c.h); x.shadowBlur = 0; x.lineWidth = o.sel?2.5:1.4; x.strokeStyle = o.sel?'#ffc629':'#4a2c10'; x.strokeRect(-c.w,-c.h,2*c.w,2*c.h);
+    x.lineWidth = 1; x.strokeStyle = '#4a2c1099'; x.beginPath(); x.moveTo(-c.w+3,-c.h*.2); x.lineTo(c.w-3,-c.h*.2); x.moveTo(-c.w*.6,c.h*.45); x.lineTo(c.w*.7,c.h*.45); x.stroke(); }
+  else if (i.t==='arco') { const z = i.size||1; x.translate(...p); x.rotate(((i.rot||0)+g.giro)*Math.PI/180); x.scale(z,z); x.lineWidth = Math.max(2.5,r*.22); x.strokeStyle = i.color||'#ffc629'; x.beginPath(); x.moveTo(-r*1.1,r*.6); x.lineTo(-r*1.1,-r*.5); x.lineTo(r*1.1,-r*.5); x.lineTo(r*1.1,r*.6); x.stroke(); }
   else {
     const team = i.t==='persona'?'N':i.t.endsWith('a')?'A':'B', gk = i.t==='pa'||i.t==='pb', c = i.color||TEAMCOL[team];
     x.beginPath(); if (gk) x.rect(p[0]-r*.92,p[1]-r*.92,r*1.84,r*1.84); else x.arc(p[0],p[1],r,0,7);
