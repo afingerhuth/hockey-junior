@@ -30,6 +30,8 @@ const newStep = pos => ({pos:clone(pos||{}), lines:[]});
 const turno = l => l.m||0, fin = l => l.pts[l.pts.length-1];
 const acts = st => st.lines.filter(l => l.obj||l.ball).sort((a,b) => turno(a)-turno(b));
 const turnos = st => [...new Set(acts(st).map(turno))];
+const grupos = st => turnos(st).map(m => acts(st).filter(l => turno(l)===m));       // las filas de la lista: lo que parte junto
+const choca = (a,b) => !!(a.obj && a.obj===b.obj || a.ball && a.ball===b.ball);      // mismo jugador o misma pelota
 function llegar(p, l){ const e = fin(l); if (l.obj) p[l.obj] = e; if (l.ball) p[l.ball] = l.t==='conduccion' ? [e[0]+.9,e[1]+.9] : e; }
 function endPos(st){ const p = {...st.pos}; acts(st).forEach(l => llegar(p,l)); return p; }
 function along(pts, u){
@@ -52,6 +54,10 @@ function plan(st){                          // turnos del paso, con el inicio y 
 }
 const largoPaso = pl => pl.reduce((a,g) => a+g.dur, ENTRE*(pl.length-1));
 function duration(b){ return b.steps.reduce((a,s,i) => a+largoPaso(plan(s))+(i<b.steps.length-1?GAP:TAIL), 0)/(b.vel||1); }
+function inicio(b, i, n){                 // segundo en que parte el turno n del paso i
+  const t = b.steps.slice(0,i).reduce((a,s) => a+largoPaso(plan(s))+GAP, 0);
+  return plan(b.steps[i]).slice(0,n).reduce((a,g) => a+g.dur+ENTRE, t)/(b.vel||1);
+}
 function frameAt(b, t){
   t *= b.vel||1; let g = 0;
   for (let i=0;i<b.steps.length;i++) {
@@ -148,7 +154,7 @@ function drawBoard(x, g, b, stepIx, o={}){  // o.g: turno en movimiento; o.sombr
   drawCourt(x, g, b.turf);
   it.filter(isZone).forEach(i => drawItem(x,g,i,pos[i.id],{sel:o.sel===i.id,light}));
   som.filter(isPlayer).forEach(i => drawItem(x,g,{...i,name:''},e[i.id],{alpha:.5,light}));
-  ls.forEach(l => drawLine(x,g,l,{sel:o.sel===l.id,light}));
+  ls.forEach(l => drawLine(x,g,l,{sel:o.sel===l.id||o.luz?.includes(l.id),light}));
   if (o.draft) drawLine(x,g,o.draft,{light});
   if (o.g===undefined && ms.length>1) ls.filter(act).forEach(l => drawTurno(x,g,l,ms.indexOf(turno(l))+1));
   som.filter(i => !isPlayer(i)).forEach(i => drawItem(x,g,i,e[i.id],{alpha:.7,light}));
