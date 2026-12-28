@@ -1,6 +1,6 @@
 // Pizarra: lista, visor y editor.
 const CATS = ['Ejercicio','Corto','Presión','Sistema de juego','Salida','Otro'];
-const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false, lista:null, luz:null, junto:false, notas:false, abiertas:new Set(), pts:[]};
+const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false, lista:null, luz:null, junto:false, notas:false, abiertas:new Set(), pts:[], copia:null};
 VIEWS.pizarra = () => {
   const cat = App.ui.pcat || 'Todas', all = list('pizarras').filter(b => (App.staff || b.publicada) && (cat==='Todas' || b.cat===cat)).sort((a,b) => (b.creado||0)-(a.creado||0));
   return `<div class="head"><h1>Pizarra</h1>${ed('pizarra')?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
@@ -213,7 +213,7 @@ function paintTools(){
   const sw = LINES[E.tool]?.act ? `<button class="btn ghost junto ${E.junto?'on':''}" role="switch" aria-checked="${E.junto}" data-a="junto"><i></i>Junto con el anterior</button>` : '';
   const bt = (a,t,v='') => `<button class="btn ghost" data-a="${a}" ${v?`data-v="${v}"`:''}>${t}</button>`;
   const forma = E.tool==='poligono' && E.pts.length ? (E.pts.length>2?bt('cerrarForma','Cerrar forma'):'')+bt('cancelarForma','Cancelar') : '';
-  $('#props').innerHTML = `<div class="scroll">${sw}${forma}${i||l?`${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button>`:''}${['texto','arco','barrera'].includes(i?.t)?bt('girar','Girar')+(i.t==='barrera'?bt('tam','Más larga','1.25')+bt('tam','Más corta','0.8'):bt('tam','Más grande','1.25')+bt('tam','Más chico','0.8')):''}<button class="btn ghost danger" data-a="borrarSel">Borrar</button><span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span>`:`<span class="hint">${pista()}</span>`}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length||E.pts.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button>${botFull()}`;
+  $('#props').innerHTML = `<div class="scroll">${sw}${forma}${i?bt('copiar','Copiar'):''}${E.copia&&!forma?bt('pegar','Pegar'):''}${i||l?`${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button>`:''}${['texto','arco','barrera'].includes(i?.t)?bt('girar','Girar')+(i.t==='barrera'?bt('tam','Más larga','1.25')+bt('tam','Más corta','0.8'):bt('tam','Más grande','1.25')+bt('tam','Más chico','0.8')):''}<button class="btn ghost danger" data-a="borrarSel">Borrar</button><span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span>`:`<span class="hint">${pista()}</span>`}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length||E.pts.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button>${botFull()}`;
 }
 A.tool = el => { closeDialog(); E.tool = el.dataset.t; if (E.play!==null||E.t>0) stopPlay(); E.sel = null; E.luz = null; E.pts = []; paint(); paintTools(); };
 
@@ -376,6 +376,14 @@ const selObj = () => item(E.sel) || cur().lines.find(z => z.id===E.sel);
 A.color = el => { const o = selObj(); if (!o) return; snap(); o.color = el.dataset.v; paint(); paintTools(); };
 A.tam = el => { snap(); const o = item(E.sel); o.size = Math.max(.6, Math.min(4, (o.size||1)*el.dataset.v)); paint(); paintTools(); };
 A.girar = () => { snap(); const o = item(E.sel); o.rot = ((o.rot||0)+45)%360; paint(); paintTools(); };
+A.copiar = () => { const i = item(E.sel); if (!i) return; E.copia = {i:clone(i), at:[...cur().pos[i.id]], n:0}; paintTools(); toast('Copiado. Toca "Pegar" para poner otra.'); };
+A.pegar = () => {
+  const c = E.copia; if (!c) return; stopPlay(); snap(); const i = {...clone(c.i), id:uid()}, o = COURTS[E.b.court];
+  if (i.t==='ja'||i.t==='jb') { const usados = E.b.items.filter(q => q.t===i.t).map(q => +q.num); let n = 2; while (usados.includes(n)) n++; i.num = n; delete i.name; }
+  const d = 2.5*++c.n; let p = [c.at[0]+d, c.at[1]+d];                  // cada pegado queda un poco más allá, para que no se tapen
+  if (p[0]<o.x0+1 || p[0]>o.x1-1 || p[1]<o.y0+1 || p[1]>o.y1-1) { p = [(o.x0+o.x1)/2, (o.y0+o.y1)/2]; c.at = [...p]; c.n = 0; }
+  E.b.items.push(i); E.b.steps.forEach(s => s.pos[i.id] = [...p]); E.sel = i.id; E.luz = null; E.pts = []; E.tool = 'mover'; paint(); paintTools();
+};
 A.borrarSel = () => {
   snap(); const id = E.sel;
   if (item(id)) { E.b.items = E.b.items.filter(i => i.id!==id); E.b.steps.forEach(s => { delete s.pos[id]; s.lines = s.lines.filter(l => l.obj!==id && !(l.ball===id && !l.obj)); s.lines.forEach(l => { if (l.ball===id) delete l.ball; }); }); }
