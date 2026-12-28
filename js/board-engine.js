@@ -18,36 +18,59 @@ const ZONES = {circulo:'Círculo', triangulo:'Triángulo', rect:'Rectángulo'};
 const isPlayer = i => ['ja','jb','pa','pb','persona'].includes(i.t), isZone = i => i.t in ZONES;
 const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
 
-function geom(court, w){ const c = COURTS[court]||COURTS.h, cw = c.rot ? c.y1-c.y0 : c.x1-c.x0, ch = c.rot ? c.x1-c.x0 : c.y1-c.y0, k = w/cw;
-  return {c, k, w, h:ch*k, ratio:cw/ch,
+// giro: la misma cancha se puede mostrar acostada o parada, porque todo se guarda en metros
+function geom(court, w, rot){ const o = COURTS[court]||COURTS.h, c = rot===undefined ? o : {...o, rot}, cw = c.rot ? c.y1-c.y0 : c.x1-c.x0, ch = c.rot ? c.x1-c.x0 : c.y1-c.y0, k = w/cw;
+  return {c, k, w, h:ch*k, ratio:cw/ch, giro:(o.rot-c.rot)*90,
     s:([x,y]) => c.rot ? [(y-c.y0)*k, (c.x1-x)*k] : [(x-c.x0)*k, (y-c.y0)*k],
     m:([sx,sy]) => c.rot ? [c.x1-sy/k, sx/k+c.y0] : [sx/k+c.x0, sy/k+c.y0]}; }
 
-const newStep = pos => ({pos:clone(pos||{}), lines:[], dur:1.8});
-function endPos(st){ const p = {...st.pos}; for (const l of st.lines) { const e = l.pts[l.pts.length-1]; if (l.obj) p[l.obj] = e; if (l.ball) p[l.ball] = l.t==='conduccion' ? [e[0]+.9,e[1]+.9] : e; } return p; }
-const moves = (st,id) => st.lines.some(l => l.obj===id || l.ball===id);
+const newStep = pos => ({pos:clone(pos||{}), lines:[]});
+/* Un paso es como una diapositiva. Dentro del paso, cada flecha tiene su turno (m): las que comparten turno se mueven a la vez.
+   Las pizarras antiguas no traen turno y sus pasos traen duración (dur): se reproducen igual que antes. */
+const turno = l => l.m||0, fin = l => l.pts[l.pts.length-1];
+const acts = st => st.lines.filter(l => l.obj||l.ball).sort((a,b) => turno(a)-turno(b));
+const turnos = st => [...new Set(acts(st).map(turno))];
+function llegar(p, l){ const e = fin(l); if (l.obj) p[l.obj] = e; if (l.ball) p[l.ball] = l.t==='conduccion' ? [e[0]+.9,e[1]+.9] : e; }
+function endPos(st){ const p = {...st.pos}; acts(st).forEach(l => llegar(p,l)); return p; }
 function along(pts, u){
   let tot = 0; const seg = []; for (let i=1;i<pts.length;i++) { const d = dist(pts[i-1],pts[i]); seg.push(d); tot += d; }
   let t = u*tot; for (let i=0;i<seg.length;i++) { if (t<=seg[i] || i===seg.length-1) { const f = seg[i]?Math.min(1,t/seg[i]):1, a = pts[i], b = pts[i+1]; return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f]; } t -= seg[i]; }
   return pts[pts.length-1];
 }
 const ease = u => u<.5 ? 2*u*u : 1-((-2*u+2)**2)/2;
-const SPEED = {pase:.6, tiro:.4, libre:.5};
-const GAP = .35, TAIL = .6;
-function duration(b){ return b.steps.reduce((a,s,i) => a+s.dur+(i<b.steps.length-1?GAP:TAIL), 0); }
+const SPEED = {pase:.6, tiro:.4, libre:.5};                            // parte de la duración fija (pizarras antiguas)
+const VEL = {pase:24, tiro:34, libre:26, conduccion:8.5, despl:10};      // metros por segundo
+const GAP = .35, TAIL = .6, ENTRE = .12;
+const largo = pts => pts.reduce((a,p,i) => i ? a+dist(p,pts[i-1]) : 0, 0);
+function plan(st){                          // turnos del paso, con el inicio y el fin de cada flecha
+  const ms = turnos(st); if (!ms.length) return [{m:0, dur:st.dur||.8, ls:[]}];
+  return ms.map(m => {
+    const ls = acts(st).filter(l => turno(l)===m).map(l => ({l, a:0, b:st.dur ? st.dur*(SPEED[l.t]||1) : Math.max(.45, Math.min(3.2, largo(l.pts)/(VEL[l.t]||10)))}));
+    if (!st.dur) for (const x of ls) if (!x.l.obj) { const c = ls.find(y => y.l.obj && y.b>x.b && dist(fin(y.l),fin(x.l))<3.5); if (c) { x.a = c.b-x.b; x.b = c.b; } }   // pase al espacio: pelota y jugador llegan juntos
+    return {m, ls, dur:st.dur || Math.max(...ls.map(x => x.b))};
+  });
+}
+const largoPaso = pl => pl.reduce((a,g) => a+g.dur, ENTRE*(pl.length-1));
+function duration(b){ return b.steps.reduce((a,s,i) => a+largoPaso(plan(s))+(i<b.steps.length-1?GAP:TAIL), 0)/(b.vel||1); }
 function frameAt(b, t){
+  t *= b.vel||1; let g = 0;
   for (let i=0;i<b.steps.length;i++) {
-    const st = b.steps[i];
-    if (t<=st.dur) { const p = {...st.pos}, u = t/st.dur;
-      for (const l of st.lines) { if (!l.obj && !l.ball) continue; const q = along(l.pts, ease(Math.min(1, u/(SPEED[l.t]||1))));
-        if (l.obj) p[l.obj] = q; if (l.ball) p[l.ball] = l.t==='conduccion' ? (u===0?st.pos[l.ball]:[q[0]+.9,q[1]+.9]) : q; }
-      return {i, pos:p}; }
-    t -= st.dur;
-    const next = b.steps[i+1], g = next?GAP:TAIL, a = endPos(st);
-    if (t<=g) { if (!next) return {i, pos:a}; const u = ease(t/g), p = {}; for (const id in next.pos) { const e = next.pos[id], s = a[id]||e; p[id] = [s[0]+(e[0]-s[0])*u, s[1]+(e[1]-s[1])*u]; } return {i, pos:p}; }
-    t -= g;
+    const st = b.steps[i], pl = plan(st), p = {...st.pos};
+    for (let n=0;n<pl.length;n++) {
+      const gr = pl[n]; g = gr.m;
+      if (t<=gr.dur) { const ini = {...p};
+        for (const {l,a,b:z} of gr.ls) { const u = Math.max(0, Math.min(1, (t-a)/(z-a))); if (u===0) continue; const q = along(l.pts, ease(u));
+          if (l.obj) p[l.obj] = q;
+          if (l.ball) { if (l.t!=='conduccion') p[l.ball] = q; else { const f = Math.min(1,u*5), o = ini[l.ball]||q, s = ini[l.obj]||q; p[l.ball] = [q[0]+(o[0]-s[0])*(1-f)+.9*f, q[1]+(o[1]-s[1])*(1-f)+.9*f]; } } }
+        return {i, g, pos:p}; }
+      t -= gr.dur; gr.ls.forEach(x => llegar(p,x.l));
+      if (n<pl.length-1) { if (t<=ENTRE) return {i, g, pos:p}; t -= ENTRE; }
+    }
+    const next = b.steps[i+1], gap = next?GAP:TAIL;
+    if (t<=gap) { if (!next) return {i, g, pos:p}; const u = ease(t/gap), q = {}; for (const id in next.pos) { const e = next.pos[id], s = p[id]||e; q[id] = [s[0]+(e[0]-s[0])*u, s[1]+(e[1]-s[1])*u]; } return {i, g, pos:q}; }
+    t -= gap;
   }
-  const i = b.steps.length-1; return {i, pos:endPos(b.steps[i])};
+  const i = b.steps.length-1; return {i, g, pos:endPos(b.steps[i])};
 }
 
 function drawCourt(x, g, turf){
@@ -70,8 +93,8 @@ function drawCourt(x, g, turf){
   x.restore();
 }
 function drawLine(x, g, l, o={}){
-  const p = l.pts.map(g.s); if (p.length<2) return; const u = Math.max(5, .85*g.k);   // u: unidad visual en px
-  x.save(); x.strokeStyle = x.fillStyle = l.color || (o.light?'#111827':'#fff'); x.lineWidth = Math.max(2, .26*u); x.lineJoin = x.lineCap = 'round';
+  const p = l.pts.map(g.s); if (p.length<2) return; const u = Math.max(4.5, .66*g.k);   // u: unidad visual en px
+  x.save(); x.strokeStyle = x.fillStyle = l.color || (o.light?'#111827':l.obj||l.ball||LINES[l.t]?.act?'#ffd84a':'#fff'); x.lineWidth = Math.max(2, .26*u); x.lineJoin = x.lineCap = 'round';
   if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 12; }
   const arrow = !['recta','punteada','mano','manopunt'].includes(l.t);
   if (['despl','punteada','puntflecha','manopunt'].includes(l.t)) x.setLineDash([.7*u,.9*u]);
@@ -87,10 +110,10 @@ function drawLine(x, g, l, o={}){
   if (l.t==='libre') { x.beginPath(); x.arc(p[0][0],p[0][1],1.3*u,0,7); x.stroke(); }
   x.restore();
 }
-const radius = g => Math.max(9, Math.min(1.75*g.k, g.w*.026));
+const radius = g => Math.max(7.5, Math.min(1.25*g.k, 17, Math.max(g.w,g.h)*.02));
 function zonePts(i, c){ const a = i.w/2, b = i.h/2; return i.t==='triangulo' ? [[c[0]+a,c[1]],[c[0]-a,c[1]-b],[c[0]-a,c[1]+b]] : [[c[0]-a,c[1]-b],[c[0]+a,c[1]-b],[c[0]+a,c[1]+b],[c[0]-a,c[1]+b]]; }
 function drawItem(x, g, i, at, o={}){
-  const p = g.s(at), r = radius(g); x.save();
+  const p = g.s(at), r = radius(g); x.save(); if (o.alpha) x.globalAlpha = o.alpha;
   if (o.sel) { x.shadowColor = '#ffc629'; x.shadowBlur = 14; }
   if (isZone(i)) {
     x.beginPath();
@@ -102,23 +125,33 @@ function drawItem(x, g, i, at, o={}){
     const z = i.size||1; x.font = `700 ${Math.max(13,r*1.15)*z}px Barlow, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = i.color||(o.light?'#111827':'#fff'); x.fillText(i.txt,p[0],p[1]);
   } else if (i.t==='bola') { x.beginPath(); x.arc(p[0],p[1],r*.42,0,7); x.fillStyle = i.color||'#ffe45c'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#111'; x.stroke(); }
   else if (i.t==='cono') { x.beginPath(); x.moveTo(p[0],p[1]-r*.65); x.lineTo(p[0]+r*.6,p[1]+r*.5); x.lineTo(p[0]-r*.6,p[1]+r*.5); x.closePath(); x.fillStyle = i.color||'#ff7a1a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.stroke(); }
-  else if (i.t==='arco') { x.translate(...p); x.rotate((i.rot||0)*Math.PI/180); x.lineWidth = Math.max(2.5,r*.22); x.strokeStyle = i.color||'#ffc629'; x.beginPath(); x.moveTo(-r*1.1,r*.6); x.lineTo(-r*1.1,-r*.5); x.lineTo(r*1.1,-r*.5); x.lineTo(r*1.1,r*.6); x.stroke(); }
+  else if (i.t==='arco') { x.translate(...p); x.rotate(((i.rot||0)+g.giro)*Math.PI/180); x.lineWidth = Math.max(2.5,r*.22); x.strokeStyle = i.color||'#ffc629'; x.beginPath(); x.moveTo(-r*1.1,r*.6); x.lineTo(-r*1.1,-r*.5); x.lineTo(r*1.1,-r*.5); x.lineTo(r*1.1,r*.6); x.stroke(); }
   else {
     const team = i.t==='persona'?'N':i.t.endsWith('a')?'A':'B', gk = i.t==='pa'||i.t==='pb', c = i.color||TEAMCOL[team];
     x.beginPath(); if (gk) x.rect(p[0]-r*.92,p[1]-r*.92,r*1.84,r*1.84); else x.arc(p[0],p[1],r,0,7);
     x.fillStyle = c; x.fill(); x.shadowBlur = 0; x.lineWidth = o.sel?3:1.8; x.strokeStyle = o.sel?'#ffc629':team==='A'?'#fff':'#10264d'; x.stroke();
     const n = parseInt(c.slice(1),16), lum = (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11; x.fillStyle = lum>150?'#10264d':'#fff';
     x.font = `700 ${r*1.15}px "Barlow Condensed", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(gk&&!i.num?'P':i.num??'', p[0], p[1]+r*.06);
-    if (i.name) { x.font = `600 ${Math.max(10,r*.75)}px Barlow, sans-serif`; x.fillStyle = o.light?'#10264d':'#fff'; x.fillText(i.name,p[0],p[1]+r*1.7); }
+    if (i.name) { x.font = `600 ${Math.max(10,r*.85)}px Barlow, sans-serif`; x.fillStyle = o.light?'#10264d':'#fff'; x.fillText(i.name,p[0],p[1]+r*1.7); }
   }
   x.restore();
 }
-function drawBoard(x, g, b, stepIx, o={}){
+function drawTurno(x, g, l, n){             // número de orden sobre la flecha
+  const p = g.s(along(l.pts,.5)), z = Math.max(6.5, Math.min(.85*g.k, 11));
+  x.save(); x.beginPath(); x.rect(p[0]-z,p[1]-z,2*z,2*z); x.fillStyle = '#0b2668'; x.fill(); x.strokeStyle = '#ffd84a'; x.lineWidth = 1.2; x.stroke();
+  x.fillStyle = '#fff'; x.font = `700 ${z*1.55}px "Barlow Condensed", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, p[0], p[1]+z*.08); x.restore();
+}
+function drawBoard(x, g, b, stepIx, o={}){  // o.g: turno en movimiento; o.sombra: muestra dónde termina cada uno
   const light = b.turf==='blanco', st = b.steps[stepIx], pos = o.pos || st.pos, it = b.items.filter(i => pos[i.id]);
+  const ms = turnos(st), act = l => l.obj||l.ball, ls = o.g===undefined ? st.lines : st.lines.filter(l => !act(l) || turno(l)===o.g);
+  const e = o.sombra ? endPos(st) : {}, som = o.sombra ? it.filter(i => !isZone(i) && e[i.id] && dist(e[i.id],pos[i.id])>.5) : [];
   drawCourt(x, g, b.turf);
   it.filter(isZone).forEach(i => drawItem(x,g,i,pos[i.id],{sel:o.sel===i.id,light}));
-  st.lines.forEach(l => drawLine(x,g,l,{sel:o.sel===l.id,light}));
+  som.filter(isPlayer).forEach(i => drawItem(x,g,{...i,name:''},e[i.id],{alpha:.5,light}));
+  ls.forEach(l => drawLine(x,g,l,{sel:o.sel===l.id,light}));
   if (o.draft) drawLine(x,g,o.draft,{light});
+  if (o.g===undefined && ms.length>1) ls.filter(act).forEach(l => drawTurno(x,g,l,ms.indexOf(turno(l))+1));
+  som.filter(i => !isPlayer(i)).forEach(i => drawItem(x,g,i,e[i.id],{alpha:.7,light}));
   const ord = i => i.t==='bola'?3:i.t==='texto'?2:isPlayer(i)?1:0;
   it.filter(i => !isZone(i)).sort((a,b) => ord(a)-ord(b)).forEach(i => drawItem(x,g,i,pos[i.id],{sel:o.sel===i.id,light}));
 }

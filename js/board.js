@@ -1,6 +1,6 @@
 // Pizarra: lista, visor y editor.
 const CATS = ['Ejercicio','Corto','Presión','Sistema de juego','Salida','Otro'];
-const E = {b:null, id:null, step:0, tool:'mover', sel:null, tab:'piezas', undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false};
+const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false};
 VIEWS.pizarra = () => {
   const cat = App.ui.pcat || 'Todas', all = list('pizarras').filter(b => (App.staff || b.publicada) && (cat==='Todas' || b.cat===cat)).sort((a,b) => (b.creado||0)-(a.creado||0));
   return `<div class="head"><h1>Pizarra</h1>${ed('pizarra')?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
@@ -8,35 +8,40 @@ VIEWS.pizarra = () => {
 };
 AFTER.pizarra = () => document.querySelectorAll('canvas[data-th]').forEach(c => thumb(c, S.pizarras[c.dataset.th]));
 A.nuevaPizarra = () => dialog(`<h2>Nueva pizarra</h2><div class="pick">${[['vacia','Cancha vacía','Empieza desde cero'],['once','11 contra 11','Los dos equipos en 4-3-3'],['corto','Corto a favor','Con la salida y el remate animados'],['presion','Presión alta','Seis presionan la salida rival']].map(([k,t,d]) => `<button data-a="crearPizarra" data-k="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div><div class="row end"><button class="btn ghost" data-a="close">Cancelar</button></div>`);
-A.crearPizarra = el => { closeDialog(); const b = plantilla(el.dataset.k); b.nombre = 'Pizarra '+fShort(today()); openBoard(null, b, false); };
+A.crearPizarra = el => { closeDialog(); const b = plantilla(el.dataset.k); b.nombre = 'Pizarra '+fShort(today()); if (innerHeight>innerWidth) b.court = {h:'v',mh:'mv'}[b.court]||b.court; openBoard(null, b, false); };
 A.verPizarra = el => openBoard(el.dataset.id, clone(S.pizarras[el.dataset.id]), !ed('pizarra'));
-function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, undo:[], redo:[], play:null, t:0, drag:null, changed:!id}); go('editor'); }
+function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, full:false, undo:[], redo:[], play:null, t:0, drag:null, changed:!id}); go('editor'); }
 
 VIEWS.editor = () => {
   if (!E.b) return empty('Abre una pizarra desde la lista.', '<button class="btn" data-a="go" data-r="pizarra">Ver pizarras</button>');
   const b = E.b;
   return `<div class="ed ${E.ro?'ro':''}"><div class="edtop"><button class="ic" data-a="salirPizarra" aria-label="Volver">${ICON.back}</button>
-    ${E.ro?`<h1>${esc(b.nombre)}</h1>`:`<input id="bname" aria-label="Nombre de la pizarra" value="${esc(b.nombre)}" maxlength="70"><button class="btn" data-a="guardarPizarra">Guardar</button>`}</div>
-  ${E.ro?'':`<div class="edopts"><select id="bcourt" aria-label="Cancha">${Object.entries(COURTS).map(([k,c]) => `<option value="${k}" ${b.court===k?'selected':''}>${c.n}</option>`).join('')}</select><select id="bturf" aria-label="Color de cancha">${[['azul','Cancha azul'],['verde','Cancha verde'],['blanco','Para imprimir']].map(([k,n]) => `<option value="${k}" ${b.turf===k?'selected':''}>${n}</option>`).join('')}</select><select id="bcat" aria-label="Categoría">${CATS.map(c => `<option ${b.cat===c?'selected':''}>${c}</option>`).join('')}</select><label class="check"><input id="bpub" type="checkbox" ${b.publicada?'checked':''}> <span>La ven los jugadores</span></label></div>`}
+    ${E.ro?`<h1>${esc(b.nombre)}</h1>`:`<input id="bname" aria-label="Nombre de la pizarra" value="${esc(b.nombre)}" maxlength="70"><button class="btn" data-a="guardarPizarra">Guardar</button>`}<button class="ic" data-a="opciones" aria-label="${E.ro?'Exportar':'Cancha y opciones'}">${svg(TOOLIC.menu)}</button></div>
   <div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Cancha"></canvas></div>
-  <div class="steps" id="steps"></div>${E.ro?'':'<div id="tools"></div>'}
-  <div class="row exp"><span class="meta">Exportar</span><button class="btn ghost" data-a="expPNG">PNG</button><button class="btn ghost" data-a="expPDF">PDF</button><button class="btn ghost" data-a="expVideo">Video</button>${!E.ro&&E.id?'<span class="grow"></span><button class="btn ghost" data-a="duplicarPizarra">Duplicar</button><button class="btn ghost danger" data-a="borrarPizarra">Eliminar</button>':''}</div></div>`;
+  <div class="steps" id="steps"></div>${E.ro?'':'<div class="props" id="props"></div><div class="tbar" id="tools"></div>'}</div>`;
 };
 let G = null, stageRO = null;
+const botFull = () => `<button class="ic" data-a="completa" aria-label="${E.full?'Salir de pantalla completa':'Pantalla completa'}">${svg(E.full?TOOLIC.achicar:TOOLIC.agrandar)}</button>`;
 AFTER.editor = () => {
   if (!E.b) return;
+  document.body.classList.toggle('pizfull', E.full);
   stageRO?.disconnect(); stageRO = new ResizeObserver(fit); stageRO.observe($('#stage')); fit(); paintSteps(); paintTools();
   const c = $('#cv'); if (E.ro) return;
-  c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move); c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { E.drag = null; paint(); });
+  c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move); c.addEventListener('pointerup', up); c.addEventListener('pointercancel', e => { if (e.pointerId===E.pid) up(e); });
 };
+// Pantalla completa propia: esconde el menú de la app. No usa la del navegador, que en iPhone no existe y en iPad se cierra sola.
+A.completa = () => { E.full = !E.full; render(); };
+addEventListener('hashchange', () => { if (location.hash!=='#editor') { E.full = false; document.body.classList.remove('pizfull'); } });
+addEventListener('keydown', e => { if (e.key==='Escape' && E.full && !$('#dlg').open) A.completa(); });
 function fit(){
-  const st = $('#stage'), c = $('#cv'); if (!st || !c || !E.b || !st.clientWidth) return;
-  const maxH = Math.max(280, innerHeight*(innerWidth<760 ? .56 : .62)), w = Math.floor(Math.min(st.clientWidth, maxH*geom(E.b.court,100).ratio)), r = Math.min(3, devicePixelRatio||1);
-  G = geom(E.b.court, w); c.style.width = w+'px'; c.style.height = G.h+'px'; c.width = Math.round(w*r); c.height = Math.round(G.h*r); c.getContext('2d').setTransform(r,0,0,r,0,0); paint();
+  const st = $('#stage'), c = $('#cv'); if (!st || !c || !E.b || !st.clientWidth || !st.clientHeight) return;
+  const cabe = rot => Math.floor(Math.min(st.clientWidth, st.clientHeight*geom(E.b.court,100,rot).ratio)), own = COURTS[E.b.court].rot, k = rot => geom(E.b.court, cabe(rot), rot).k;
+  const rot = E.full && k(1-own)>k(own)*1.05 ? 1-own : own, r = Math.min(3, devicePixelRatio||1);      // en pantalla completa la cancha gira para aprovechar el espacio
+  G = geom(E.b.court, cabe(rot), rot); c.style.width = G.w+'px'; c.style.height = G.h+'px'; c.width = Math.round(G.w*r); c.height = Math.round(G.h*r); c.getContext('2d').setTransform(r,0,0,r,0,0); paint();
 }
 function paint(){
   const c = $('#cv'); if (!c || !G || !E.b) return; const x = c.getContext('2d');
-  if (E.play!==null || E.t>0) { const f = frameAt(E.b,E.t); drawBoard(x,G,E.b,f.i,{pos:f.pos}); } else drawBoard(x,G,E.b,E.step,{sel:E.sel, draft:E.drag?.line});
+  if (E.play!==null || E.t>0) { const f = frameAt(E.b,E.t); drawBoard(x,G,E.b,f.i,{pos:f.pos,g:f.g}); } else drawBoard(x,G,E.b,E.step,{sel:E.sel, draft:E.drag?.line, sombra:!E.ro});
 }
 const cur = () => E.b.steps[E.step];
 
@@ -44,16 +49,28 @@ const cur = () => E.b.steps[E.step];
 function snap(){ E.undo.push(JSON.stringify(E.b)); if (E.undo.length>60) E.undo.shift(); E.redo = []; E.changed = true; keepDraft(); }
 function keepDraft(){ clearTimeout(E.dt); E.dt = setTimeout(() => { if (E.b && !E.ro && E.changed) store.set('junior-borrador', {id:E.id, b:E.b, mode:App.mode}); }, 500); }
 function travel(from, to){
-  if (!from.length) return; stopPlay(); to.push(JSON.stringify(E.b)); const {nombre,cat,publicada} = E.b;
-  E.b = {...JSON.parse(from.pop()), nombre, cat, publicada:!!publicada}; E.step = Math.min(E.step, E.b.steps.length-1); E.sel = null; $('#bcourt').value = E.b.court; $('#bturf').value = E.b.turf; fit(); paintSteps(); paintTools(); keepDraft();
+  if (!from.length) return; stopPlay(); to.push(JSON.stringify(E.b)); const {nombre,cat,publicada,modo,vel} = E.b;
+  E.b = {...JSON.parse(from.pop()), nombre, cat, publicada:!!publicada, modo:modo||'auto', vel:vel||1}; E.step = Math.min(E.step, E.b.steps.length-1); E.sel = null; fit(); paintSteps(); paintTools(); keepDraft();
 }
 A.deshacer = () => travel(E.undo, E.redo); A.rehacer = () => travel(E.redo, E.undo);
 function change(fn){                        // lo que cambia en un paso se arrastra a los siguientes
   const old = E.b.steps.map(endPos); fn();
   E.b.steps.forEach((st,j) => {
     if (j>0) { const ne = endPos(E.b.steps[j-1]); for (const id in st.pos) if (old[j-1]?.[id] && ne[id] && dist(st.pos[id],old[j-1][id])<.01) st.pos[id] = ne[id]; }
-    for (const l of st.lines) { const id = l.obj||l.ball; if (id && st.pos[id]) l.pts[0] = st.pos[id]; }
+    encadenar(st);
   });
+}
+function mudar(l, n, p){ const d = [p[0]-l.pts[n][0], p[1]-l.pts[n][1]], z = l.pts.length-1; if (d[0]||d[1]) l.pts = l.pts.map((q,i) => { const f = n ? i/z : 1-i/z; return [q[0]+d[0]*f, q[1]+d[1]*f]; }); }   // mueve una punta y acomoda la curva
+function encadenar(st){                     // cada flecha parte donde quedó su jugador o su pelota
+  const p = {...st.pos}, cola = acts(st).map(l => ({l, m:turno(l)})); let n = 0;
+  while (cola.length) {
+    const m = cola[0].m, usados = new Set(), g = [];
+    while (cola.length && cola[0].m===m) { const {l} = cola[0]; if (l.t==='conduccion') { const b = near(p[l.obj], p, i => i.t==='bola', 6); if (b) l.ball = b; else delete l.ball; } if ([l.obj,l.ball].some(id => id && usados.has(id))) break; [l.obj,l.ball].forEach(id => id && usados.add(id)); g.push(l); cola.shift(); }
+    for (const l of g) { l.m = n; mudar(l, 0, p[l.obj||l.ball]); }
+    g.filter(l => l.obj).forEach(l => llegar(p,l));
+    for (const l of g) if (!l.obj) { if (l.to) { const q = p[l.to], a = l.pts[0], d = q && dist(a,q); if (!q) delete l.to; else if (d>1.5) mudar(l, l.pts.length-1, [q[0]+(a[0]-q[0])*1.35/d, q[1]+(a[1]-q[1])*1.35/d]); } llegar(p,l); }
+    n++;
+  }
 }
 
 /* ----- Toques en la cancha ----- */
@@ -73,47 +90,79 @@ function addItem(t, p, extra={}){
   if (t==='ja'||t==='jb') { const used = E.b.items.filter(i => i.t===t).map(i => i.num); let n = 2; while (used.includes(n)) n++; extra.num = n; }
   E.b.items.push({id,t,...extra}); E.b.steps.forEach(s => s.pos[id] = [...p]); return id;
 }
+function punta(p){ let b = null, bd = Math.max(radius(G)*1.25, 20)/G.k; for (const l of cur().lines) { const d = dist(fin(l),p); if (d<bd) { bd = d; b = l; } } return b; }
 function down(e){
   if (E.play!==null || E.t>0) { stopPlay(); return; }
   if (E.drag) return;
-  e.preventDefault(); try { $('#cv').setPointerCapture(e.pointerId); } catch {}
+  e.preventDefault(); E.pid = e.pointerId; try { $('#cv').setPointerCapture(e.pointerId); } catch {}
   const p = at(e), t = E.tool;
   if (t==='mover') {
     const z = item(E.sel), c = z && isZone(z) && cur().pos[z.id];
     if (c && dist(p,[c[0]+z.w/2,c[1]+z.h/2])*G.k<24) { snap(); E.drag = {k:'size', z, c:[c[0]-z.w/2,c[1]-z.h/2]}; return; }
-    const id = hit(p); E.sel = id; if (item(id)) E.drag = {k:'item', id, off:[cur().pos[id][0]-p[0],cur().pos[id][1]-p[1]], moved:false, p0:p}; paint(); paintTools();
-  } else if (t in PIECES) { E.sel = addItem(t,p); paint(); paintTools(); }
+    let id = hit(p); const l = (!item(id) || isZone(item(id))) && punta(p); if (l) id = l.id;
+    E.sel = id; E.drag = l ? {k:'punta', l, moved:false, p0:p} : item(id) ? {k:'item', id, off:[cur().pos[id][0]-p[0],cur().pos[id][1]-p[1]], moved:false, p0:p} : null; paint(); paintTools();
+  } else if (t==='borrar') { E.sel = hit(p) || punta(p)?.id || null; if (E.sel) A.borrarSel(); }
+  else if (t in PIECES) { E.sel = addItem(t,p); paint(); paintTools(); }
   else if (t in ZONES) { snap(); const z = {id:uid(), t, w:1, h:1, color:'#ffc629'}; E.b.items.push(z); E.b.steps.forEach(s => s.pos[z.id] = [...p]); E.sel = z.id; E.drag = {k:'size', z, c:p, fresh:true}; }
   else if (t==='texto') { E.pend = p; openForm('texto'); }
-  else if (t in LINES) E.drag = {k:'line', line:{id:uid(), t, pts:[p,p]}};
+  else if (t in LINES) { E.sel = null; E.drag = {k:'line', line:{id:uid(), t, pts:[p,p]}}; }
 }
 function move(e){
-  const d = E.drag; if (!d) return; const p = at(e);
-  if (d.k==='line') { const l = d.line; if (LINES[l.t].straight) l.pts = [l.pts[0],p]; else if (dist(l.pts[l.pts.length-1],p)>.8) l.pts.push(p); }
+  const d = E.drag; if (!d || e.pointerId!==E.pid) return; const p = at(e);
+  if (d.k==='line') { const l = d.line; if (LINES[l.t].straight) l.pts = [l.pts[0],p]; else if (dist(fin(l),p)>.8) l.pts.push(p); }
   else if (d.k==='size') { const w = Math.max(2,Math.abs(p[0]-d.c[0])), h = Math.max(2,Math.abs(p[1]-d.c[1])), c = [d.c[0]+(p[0]<d.c[0]?-w:w)/2, d.c[1]+(p[1]<d.c[1]?-h:h)/2]; d.z.w = w; d.z.h = h; E.b.steps.forEach((s,i) => { if (d.fresh || i>=E.step) s.pos[d.z.id] = [...c]; }); }
-  else { if (!d.moved) { if (dist(p,d.p0)*G.k<5) return; snap(); d.moved = true; } change(() => { cur().pos[d.id] = [p[0]+d.off[0],p[1]+d.off[1]]; }); }
+  else { if (!d.moved) { if (dist(p,d.p0)*G.k<5) return; snap(); d.moved = true; }
+    change(() => { if (d.k==='item') cur().pos[d.id] = [p[0]+d.off[0],p[1]+d.off[1]]; else { delete d.l.to; mudar(d.l, d.l.pts.length-1, p); } }); }
   paint();
 }
-function up(){
-  const d = E.drag; E.drag = null; if (!d) return;
+function up(e){
+  if (e.pointerId!==E.pid) return; const d = E.drag; E.drag = null; if (!d) return;
   if (d.k==='size') { if (d.fresh && d.z.w<=2 && d.z.h<=2) d.z.w = d.z.h = 10; E.tool = 'mover'; }
+  if (d.k==='punta' && d.moved && (d.l.t==='pase'||d.l.t==='libre')) change(() => { const r = receptor(d.l, near(d.l.pts[0], cur().pos, isPlayer, 2.5)); if (r) d.l.to = r; });
   if (d.k==='line') addLine(d.line);
   paint(); paintTools(); paintSteps();
 }
+
+/* ----- Acciones: quién parte, quién recibe y en qué momento ----- */
+const esBola = i => i.t==='bola';
+function receptor(l, no){                   // a quién le llega un pase
+  const e = fin(l), R = Math.max(2.6, 24/G.k), ya = endPos(cur()), q = i => isPlayer(i) && i.id!==no;
+  return near(e, ya, q, R) || near(e, cur().pos, q, R);
+}
 function addLine(l){
-  if (dist(l.pts[0],l.pts[l.pts.length-1])<1.2 && l.pts.length<4) return;
+  if (dist(l.pts[0],fin(l))<1.2 && l.pts.length<4) return;
   if (l.pts.length>2 && dist(l.pts[0],l.pts[1])<.01) l.pts.splice(1,1);
-  snap(); let st = cur();
-  if (!LINES[l.t].act) { st.lines.push(l); return; }
-  const a = l.pts[0], R = Math.max(4, 30/G.k), ball = i => i.t==='bola', who = l.t==='conduccion'||l.t==='despl' ? isPlayer : ball;
-  let id = near(a, st.pos, i => who(i)&&!moves(st,i.id), R);
-  if (!id) { const n = near(a, endPos(st), i => who(i)&&moves(st,i.id), R); if (n) { insertStep(); st = cur(); id = n; toast('Se creó el paso '+(E.step+1)+' para esta acción'); } }
-  if (!id) { st.lines.push(l); toast(who===ball ? 'Para animarla, parte la flecha desde la pelota' : 'Para animarla, parte la flecha desde un jugador'); return; }
-  if (who===ball) l.ball = id;
-  else { l.obj = id; if (l.t==='conduccion') { const bp = near(st.pos[id], st.pos, i => ball(i)&&!moves(st,i.id), 6); if (bp) l.ball = bp; } }
-  change(() => { l.pts[0] = st.pos[id]; st.lines.push(l); });
+  const st = cur();
+  if (!LINES[l.t].act) { snap(); st.lines.push(l); E.sel = l.id; return; }
+  const a = l.pts[0], R = Math.max(3, 28/G.k), ya = endPos(st), conBola = l.t!=='despl', soloBola = conBola && l.t!=='conduccion';
+  let jug = near(a, ya, isPlayer, R) || near(a, st.pos, isPlayer, R), bola = null;
+  if (conBola) {
+    const toc = near(a, ya, esBola, R);
+    if (toc && (!jug || dist(ya[toc],a)<dist(ya[jug],a))) { bola = toc; jug = near(ya[toc], ya, isPlayer, 3) || (soloBola ? null : jug); }
+    else if (jug) bola = near(ya[jug], ya, esBola, 3);
+  }
+  if (!jug && !bola) return toast(soloBola ? 'Parte la flecha desde el jugador que tiene la pelota' : 'Parte la flecha desde un jugador');
+  if (l.t==='conduccion' && !jug) return toast('Parte la conducción desde un jugador');
+  const nueva = conBola && !bola && !E.b.items.some(esBola);
+  if (conBola && !bola && !nueva) { const i = item(jug); return toast(`${i.num?'El '+i.num:'Ese jugador'} no tiene la pelota en este momento. Pásasela antes o ponle otra al lado.`); }
+  snap();
+  if (nueva) { bola = uid(); const c = [ya[jug][0]+.9, ya[jug][1]+.9]; E.b.items.push({id:bola,t:'bola'}); E.b.steps.forEach(s => s.pos[bola] = [...c]); }
+  if (bola) l.ball = bola; if (!soloBola) l.obj = jug;
+  if (l.t==='pase' || l.t==='libre') { const r = receptor(l, jug); if (r) l.to = r; }
+  // Turno: en automático va después de lo último; por pasos, apenas puede partir.
+  const hechas = acts(st), ult = Math.max(-1, ...hechas.map(turno));
+  if (E.b.modo!=='pasos') { const suelta = l.t==='despl' && hechas.find(q => turno(q)===ult && !q.obj && !q.to && q.t!=='tiro' && dist(fin(q),fin(l))<3.5); l.m = suelta && !hechas.some(q => turno(q)===ult && q.obj===jug) ? ult : ult+1; }
+  else { l.m = Math.max(-1, ...hechas.filter(q => (jug && (q.obj===jug||(q.to===jug&&conBola))) || (bola && q.ball===bola)).map(turno))+1; if (l.to) l.m = Math.max(l.m, ...hechas.filter(q => q.obj===l.to).map(turno)); }
+  change(() => st.lines.push(l)); E.sel = l.id;
 }
 function insertStep(){ const s = newStep(endPos(cur())); E.b.steps.splice(E.step+1,0,s); E.step++; E.sel = null; }
+A.turno = el => {
+  const l = cur().lines.find(z => z.id===E.sel); if (!l) return; snap(); const m = turno(l), junto = acts(cur()).some(q => q!==l && turno(q)===m), v = el.dataset.v;
+  change(() => { l.m = v==='antes' ? m-(junto?.5:1.5) : v==='despues' ? m+(junto?.5:1.5) : v==='separar' ? m+.5 : m-1; });
+  if (v==='juntar' && turno(l)===m) toast('No se puede: es el mismo jugador o la misma pelota de la flecha anterior');
+  paint(); paintTools();
+};
+A.modo = () => { E.b.modo = E.b.modo==='pasos' ? 'auto' : 'pasos'; E.changed = true; keepDraft(); paintSteps(); toast(E.b.modo==='pasos' ? 'Por pasos: las flechas parten juntas. Toca "+ Paso" para seguir con lo que viene.' : 'Automático: cada flecha parte cuando termina la anterior.'); };
 FORMS.texto = id => { const i = id && item(id); return {title:i?'Editar texto':'Escribir en la cancha', fields:[{k:'txt',label:'Texto',req:1}], values:{txt:i?i.txt:''}, save:v => { if (i) { snap(); i.txt = v.txt; } else E.sel = addItem('texto', E.pend, {txt:v.txt}); E.tool = 'mover'; return 'Texto agregado'; }}; };
 FORMS.ficha = id => { const i = item(id); return {title:'Editar jugador', fields:[{k:'num',label:'Número',type:'number',half:1},{k:'name',label:'Nombre bajo la ficha',half:1}], values:{num:i.num,name:i.name||''}, save:v => { snap(); i.num = v.num ?? ''; i.name = v.name; }}; };
 
@@ -121,20 +170,44 @@ FORMS.ficha = id => { const i = item(id); return {title:'Editar jugador', fields
 const TOOLIC = {
   ja:'<circle cx="12" cy="12" r="8" fill="#d8261c" stroke="#fff"/>', jb:'<circle cx="12" cy="12" r="8" fill="#fff" stroke="#10264d"/>', pa:'<rect x="5" y="5" width="14" height="14" fill="#d8261c" stroke="#fff"/>', pb:'<rect x="5" y="5" width="14" height="14" fill="#fff" stroke="#10264d"/>', persona:'<circle cx="12" cy="12" r="8" fill="#ffc629" stroke="#10264d"/>', bola:'<circle cx="12" cy="12" r="5" fill="#ffe45c" stroke="#111"/>', cono:'<path d="M12 4l7 15H5z" fill="#ff7a1a"/>', arco:'<path d="M4 18V7h16v11"/>',
   pase:'<path d="M3 12h15M14 7l6 5-6 5"/>', conduccion:'<path d="M2 12c2-6 4-6 5 0s3 6 5 0 3-3 5 0M16 8l5 4-5 4"/>', despl:'<path d="M3 12h13" stroke-dasharray="3 4"/><path d="M15 7l6 5-6 5"/>', tiro:'<path d="M3 9h11M3 15h11M14 5l7 7-7 7z"/>', libre:'<circle cx="6" cy="12" r="4"/><path d="M10 12h9M15 8l5 4-5 4"/>', recta:'<path d="M4 19L20 5"/>', flecha:'<path d="M4 19L19 6M12 6h7v7"/>', punteada:'<path d="M4 19L20 5" stroke-dasharray="3 4"/>', puntflecha:'<path d="M4 19L18 7" stroke-dasharray="3 4"/><path d="M12 6h7v7"/>', mano:'<path d="M3 16c4-12 6-10 8-3s5 5 10-5"/>', manopunt:'<path d="M3 16c4-12 6-10 8-3s5 5 10-5" stroke-dasharray="3 4"/>',
-  circulo:'<circle cx="12" cy="12" r="8" fill="#ffc62955"/>', triangulo:'<path d="M12 4l9 16H3z" fill="#ffc62955"/>', rect:'<rect x="3" y="6" width="18" height="12" fill="#ffc62955"/>', texto:'<path d="M5 6V5h14v1M12 5v14M9 19h6"/>', mover:'<path d="M5 3l14 8-6 2-2 6z"/>'};
+  circulo:'<circle cx="12" cy="12" r="8" fill="#ffc62955"/>', triangulo:'<path d="M12 4l9 16H3z" fill="#ffc62955"/>', rect:'<rect x="3" y="6" width="18" height="12" fill="#ffc62955"/>', texto:'<path d="M5 6V5h14v1M12 5v14M9 19h6"/>', mover:'<path d="M5 3l14 8-6 2-2 6z"/>', borrar:'<path d="M8 20h12M4 14l9-9 7 7-8 8H8z"/>', mas:'<path d="M12 5v14M5 12h14"/>', menu:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', agrandar:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', achicar:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'};
 const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-function paintTools(){
-  const el = $('#tools'); if (!el) return;
-  const byAct = a => Object.entries(LINES).filter(([,l]) => !!l.act===a).map(([k,l]) => [k,l.n]);
-  const sets = {piezas:Object.entries(PIECES), acciones:byAct(true), lineas:byAct(false), zonas:[...Object.entries(ZONES),['texto','Texto']]};
-  const i = item(E.sel), l = !i && cur().lines.find(z => z.id===E.sel);
-  const hint = {piezas:'Elige una pieza y toca la cancha.', acciones:'Arrastra desde un jugador o la pelota. Cada flecha se anima al reproducir.', lineas:'Arrastra sobre la cancha para dibujar.', zonas:'Arrastra para dar el tamaño.'}[E.tab];
-  el.innerHTML = `<div class="tbar"><button class="tool ${E.tool==='mover'?'on':''}" data-a="tool" data-t="mover">${svg(TOOLIC.mover)}<span>Mover</span></button><div class="seg">${[['piezas','Piezas'],['acciones','Acciones'],['lineas','Líneas'],['zonas','Zonas y texto']].map(([k,n]) => `<button class="${E.tab===k?'on':''}" data-a="ttab" data-t="${k}">${n}</button>`).join('')}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button></div>
-  <div class="tgrid">${sets[E.tab].map(([k,n]) => `<button class="tool ${E.tool===k?'on':''}" data-a="tool" data-t="${k}">${svg(TOOLIC[k])}<span>${n}</span></button>`).join('')}</div>
-  ${i||l?`<div class="props">${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button><button class="btn ghost" data-a="tam" data-v="1.25">Más grande</button><button class="btn ghost" data-a="tam" data-v="0.8">Más chico</button>`:''}${i?.t==='arco'?'<button class="btn ghost" data-a="girar">Girar</button>':''}<span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span><button class="btn ghost danger" data-a="borrarSel">Borrar</button></div>`:`<p class="hint">${hint}</p>`}`;
+const FIJAS = [['mover','Mover'],['ja','Rojo'],['jb','Blanco'],['bola','Pelota'],['mas','Más'],['pase','Pase'],['conduccion','Conducción'],['despl','Desplazar'],['tiro','Tiro'],['borrar','Borrar']];
+const OTRAS = [['Piezas',['pa','pb','persona','cono','arco']],['Flechas y líneas',['libre','flecha','puntflecha','recta','punteada','mano','manopunt']],['Zonas y texto',['circulo','rect','triangulo','texto']]];
+const nomTool = k => PIECES[k] || LINES[k]?.n || ZONES[k] || 'Texto';
+const botTool = (k, n, on) => `<button class="tool ${on?'on':''}" aria-pressed="${!!on}" data-a="${k==='mas'?'masTools':'tool'}" data-t="${k}">${svg(TOOLIC[k])}<span>${n}</span></button>`;
+A.masTools = () => dialog(`${OTRAS.map(([t,ks]) => `<h3>${t}</h3><div class="tgrid">${ks.map(k => botTool(k,nomTool(k),E.tool===k)).join('')}</div>`).join('')}<div class="row end"><button class="btn ghost" data-a="close">Cerrar</button></div>`, 'mast');
+function pista(){
+  const t = E.tool; if (t==='mover') return cur().lines.length ? 'Arrastra un jugador o la punta de una flecha.' : 'Arrastra para mover. Toca algo para editarlo.';
+  if (t==='borrar') return 'Toca lo que quieras borrar.'; if (t in PIECES) return 'Toca la cancha para ponerlo.'; if (t==='texto') return 'Toca dónde va el texto.'; if (t in ZONES) return 'Arrastra para dar el tamaño.';
+  return t==='despl' ? 'Arrastra desde un jugador hasta donde corre.' : LINES[t].act ? 'Arrastra desde el jugador con la pelota.' : 'Arrastra para dibujar.';
 }
-A.tool = el => { E.tool = el.dataset.t; if (E.play!==null||E.t>0) stopPlay(); if (E.tool!=='mover') E.sel = null; paint(); paintTools(); };
-A.ttab = el => { E.tab = el.dataset.t; paintTools(); };
+function paintTools(){
+  const el = $('#tools'); if (!el) return; const extra = !FIJAS.some(f => f[0]===E.tool);
+  el.innerHTML = FIJAS.map(([k,n]) => k==='mas' && extra ? `<button class="tool on" data-a="masTools">${svg(TOOLIC[E.tool])}<span>${nomTool(E.tool)}</span></button>` : botTool(k,n,E.tool===k)).join('');
+  const i = item(E.sel), l = !i && cur().lines.find(z => z.id===E.sel), ms = turnos(cur()), n = l && (l.obj||l.ball) ? ms.indexOf(turno(l)) : -1, junto = n>=0 && acts(cur()).filter(q => turno(q)===turno(l)).length>1;
+  const bt = (a,t,v='') => `<button class="btn ghost" data-a="${a}" ${v?`data-v="${v}"`:''}>${t}</button>`;
+  $('#props').innerHTML = `<div class="scroll">${i||l?`${n>=0&&ms.length>1||junto?`<b>Orden ${n+1}/${ms.length}</b>${n>0||junto?bt('turno','Antes','antes'):''}${n<ms.length-1||junto?bt('turno','Después','despues'):''}${junto?bt('turno','Separar','separar'):n>0?bt('turno',`A la vez que la ${n}`,'juntar'):''}`:''}${i&&isPlayer(i)?`<button class="btn ghost" data-a="form" data-k="ficha" data-id="${esc(i.id)}">Número y nombre</button>`:''}${i?.t==='texto'?`<button class="btn ghost" data-a="form" data-k="texto" data-id="${esc(i.id)}">Editar</button>${bt('tam','Más grande','1.25')}${bt('tam','Más chico','0.8')}`:''}${i?.t==='arco'?bt('girar','Girar'):''}<button class="btn ghost danger" data-a="borrarSel">Borrar</button><span class="sw">${[['#d8261c','rojo'],['#ffffff','blanco'],['#ffc629','amarillo'],['#ff7a1a','naranjo'],['#35c46b','verde'],['#38bdf8','celeste'],['#111827','negro']].map(([c,n]) => `<button style="background:${c}" data-a="color" data-v="${c}" aria-label="Color ${n}"></button>`).join('')}</span>`:`<span class="hint">${pista()}</span>`}</div><button class="ic" data-a="deshacer" aria-label="Deshacer" ${E.undo.length?'':'disabled'}>${ICON.undo}</button><button class="ic flip" data-a="rehacer" aria-label="Rehacer" ${E.redo.length?'':'disabled'}>${ICON.undo}</button>${botFull()}`;
+}
+A.tool = el => { closeDialog(); E.tool = el.dataset.t; if (E.play!==null||E.t>0) stopPlay(); E.sel = null; paint(); paintTools(); };
+
+/* ----- Opciones: cancha, publicación y exportar ----- */
+const VISTAS = {completa:['h','v'], media:['mh','mv'], area:['a','a']};
+A.opciones = () => {
+  stopPlay(); const b = E.b, v = Object.keys(VISTAS).find(k => VISTAS[k].includes(b.court)), rot = COURTS[b.court].rot;
+  const seg = (k, ops, on) => `<div class="seg">${ops.map(([x,n]) => `<button class="${x===on?'on':''}" aria-pressed="${x===on}" data-a="cancha" data-k="${k}" data-v="${x}">${n}</button>`).join('')}</div>`;
+  dialog(`${E.ro?'':`<h2>Cancha</h2><div class="opc">${seg('vista',[['completa','Completa'],['media','Media'],['area','Área y 25']],v)}${v==='area'?'':seg('rot',[['0','Horizontal'],['1','Vertical']],String(rot))}${seg('turf',[['azul','Azul'],['verde','Verde'],['blanco','Para imprimir']],b.turf)}</div>
+  <h2>Guardar como</h2><div class="opc"><select id="bcat" aria-label="Categoría">${CATS.map(c => `<option ${b.cat===c?'selected':''}>${c}</option>`).join('')}</select><label class="check"><input id="bpub" type="checkbox" ${b.publicada?'checked':''}> <span>La ven los jugadores</span></label></div>`}
+  <h2>Exportar</h2><div class="row">${[['expPNG','Imagen PNG'],['expPDF','PDF'],['expVideo','Video']].map(([k,n]) => `<button class="btn ghost" data-a="opc" data-t="${k}">${n}</button>`).join('')}</div>
+  <div class="row fin">${!E.ro&&E.id?'<button class="btn ghost" data-a="opc" data-t="duplicarPizarra">Duplicar</button><button class="btn ghost danger" data-a="borrarPizarra">Eliminar</button>':''}<span class="grow"></span><button class="btn" data-a="close">Listo</button></div>`, 'opcs');
+};
+A.opc = el => { const t = el.dataset.t; closeDialog(); A[t](el); };
+A.cancha = el => {
+  const b = E.b, {k,v} = el.dataset, antes = COURTS[b.court].rot; snap();
+  if (k==='turf') b.turf = v; else b.court = k==='vista' ? VISTAS[v][antes] : VISTAS[b.court.startsWith('m')?'media':'completa'][+v];
+  const g = (antes-COURTS[b.court].rot)*90; if (g) b.items.forEach(i => { if (i.t==='arco') i.rot = ((i.rot||0)+g+360)%360; });
+  fit(); paintTools(); A.opciones();
+};
 const selObj = () => item(E.sel) || cur().lines.find(z => z.id===E.sel);
 A.color = el => { const o = selObj(); if (!o) return; snap(); o.color = el.dataset.v; paint(); paintTools(); };
 A.tam = el => { snap(); const o = item(E.sel); o.size = Math.max(.6, Math.min(4, (o.size||1)*el.dataset.v)); paint(); };
@@ -146,43 +219,44 @@ A.borrarSel = () => {
   E.sel = null; paint(); paintTools();
 };
 
+const VELS = [.5,.75,1,1.5,2];
 function paintSteps(){
-  const el = $('#steps'); if (!el) return; const n = E.b.steps.length;
-  el.innerHTML = `<button class="btn play" data-a="play">${E.play!==null?ICON.pause:ICON.play}<span>${E.play!==null?'Pausa':'Reproducir'}</span></button><div class="chips scroll">${E.b.steps.map((s,i) => `<button class="chip ${i===E.step?'on':''}" data-a="paso" data-i="${i}">Paso ${i+1}</button>`).join('')}</div>${E.ro?'':`<button class="btn ghost" data-a="masPaso">Agregar paso</button>${n>1?`<button class="ic" data-a="menosPaso" aria-label="Quitar este paso">${ICON.trash}</button>`:''}<label class="dur"><span>Duración</span><input id="bdur" type="range" min="0.6" max="5" step="0.2" value="${cur().dur}"><output>${cur().dur} s</output></label>`}`;
+  const el = $('#steps'); if (!el) return; const n = E.b.steps.length, v = E.b.vel||1;
+  el.innerHTML = `<button class="btn play" data-a="play" aria-label="${E.play!==null?'Pausa':'Reproducir'}">${E.play!==null?ICON.pause:ICON.play}<span>${E.play!==null?'Pausa':'Reproducir'}</span></button><button class="btn ghost vel" data-a="vel" aria-label="Velocidad">${String(v).replace('.',',')}×</button><div class="chips scroll">${n>1||!E.ro?E.b.steps.map((s,i) => `<button class="chip ${i===E.step?'on':''}" aria-label="Paso ${i+1}" data-a="paso" data-i="${i}">${i+1}</button>`).join(''):''}${E.ro?'':`<button class="chip mp" data-a="masPaso">+ Paso</button>${n>1?`<button class="ic" data-a="menosPaso" aria-label="Quitar este paso">${ICON.trash}</button>`:''}`}</div>${E.ro?'':`<button class="btn ghost modo" data-a="modo" aria-label="Orden de las flechas">${E.b.modo==='pasos'?'Por pasos':'Automático'}</button>`}${E.ro?botFull():''}`;
+  const on = el.querySelector('.chip.on'); if (on) { const p = on.parentElement; if (on.offsetLeft+on.offsetWidth+90>p.scrollLeft+p.clientWidth || on.offsetLeft<p.scrollLeft) p.scrollLeft = on.offsetLeft-20; }
 }
+A.vel = () => { const b = E.b, v = VELS[(VELS.indexOf(b.vel||1)+1)%VELS.length]; E.t *= (b.vel||1)/v; b.vel = v; if (!E.ro) { E.changed = true; keepDraft(); } paintSteps(); };
 A.paso = el => { stopPlay(); E.step = +el.dataset.i; E.sel = null; paint(); paintSteps(); paintTools(); };
 A.masPaso = () => { stopPlay(); snap(); insertStep(); paint(); paintSteps(); paintTools(); };
 A.menosPaso = () => { stopPlay(); snap(); E.b.steps.splice(E.step,1); E.step = Math.max(0,E.step-1); E.sel = null; paint(); paintSteps(); paintTools(); };
 function stopPlay(){ if (E.play!==null) cancelAnimationFrame(E.play); const was = E.play!==null || E.t>0; E.play = null; E.t = 0; if (was && $('#cv') && E.b) { paint(); paintSteps(); } }
 A.play = () => {
   if (E.play!==null) { cancelAnimationFrame(E.play); E.play = null; paintSteps(); return; }
-  const tot = duration(E.b); E.sel = null; let last = performance.now(), shown = -1;
+  E.sel = null; if (E.t===0) E.volver = E.step; let last = performance.now(), shown = -1;
   const tick = now => {
-    E.t = Math.min(tot, E.t+Math.max(0,Math.min(.1,(now-last)/1000))); last = now; const f = frameAt(E.b,E.t).i;
+    const tot = duration(E.b); E.t = Math.min(tot, E.t+Math.max(0,Math.min(.1,(now-last)/1000))); last = now; const f = frameAt(E.b,E.t).i;
     if (f!==shown) { shown = E.step = f; paintSteps(); }
     paint();
-    if (E.t<tot && $('#cv')) E.play = requestAnimationFrame(tick); else { E.play = null; E.t = 0; E.step = 0; paint(); paintSteps(); }
+    if (E.t<tot && $('#cv')) E.play = requestAnimationFrame(tick); else { E.play = null; E.t = 0; E.step = E.ro ? 0 : Math.min(E.volver||0, E.b.steps.length-1); paint(); paintSteps(); paintTools(); }
   };
   E.play = requestAnimationFrame(tick); paintTools();
 };
 document.addEventListener('input', e => { const b = E.b, t = e.target; if (!b || App.route!=='editor') return;
-  if (t.id==='bname') { b.nombre = t.value; E.changed = true; keepDraft(); }
-  if (t.id==='bdur') { cur().dur = +t.value; t.nextElementSibling.textContent = t.value+' s'; E.changed = true; keepDraft(); } });
+  if (t.id==='bname') { b.nombre = t.value; E.changed = true; keepDraft(); } });
 document.addEventListener('change', e => { const b = E.b, t = e.target; if (!b || App.route!=='editor') return;
-  if (t.id==='bcourt') { snap(); b.court = t.value; fit(); } if (t.id==='bturf') { snap(); b.turf = t.value; paint(); }
   if (t.id==='bcat') { b.cat = t.value; E.changed = true; keepDraft(); } if (t.id==='bpub') { b.publicada = t.checked; E.changed = true; keepDraft(); } });
 A.guardarPizarra = () => { const b = E.b; b.nombre = b.nombre.trim() || 'Pizarra sin nombre'; if (!b.creado || (b.publicada && !S.pizarras[E.id]?.publicada)) b.creado = Date.now(); E.id = put('pizarras', E.id||uid(), clone(b)); E.changed = false; clearTimeout(E.dt); store.set('junior-borrador', null); toast('Pizarra guardada'); render(); };
-const leave = () => { stopPlay(); E.b = null; E.changed = false; go('pizarra'); };
+const leave = () => { stopPlay(); E.full = false; document.body.classList.remove('pizfull'); E.b = null; E.changed = false; go('pizarra'); };
 A.salirPizarra = () => { if (E.changed && !E.ro) return dialog('<h2>Hay cambios sin guardar</h2><p>¿Qué hacemos con esta pizarra?</p><div class="row end"><button class="btn ghost danger" data-a="descartar">Descartar</button><button class="btn" data-a="guardarSalir">Guardar y salir</button></div>'); leave(); };
 A.descartar = () => { closeDialog(); clearTimeout(E.dt); store.set('junior-borrador', null); leave(); };
 A.guardarSalir = () => { closeDialog(); A.guardarPizarra(); leave(); };
 A.duplicarPizarra = () => { const b = clone(E.b); b.nombre += ' (copia)'; b.publicada = false; delete b.creado; openBoard(null, b, false); toast('Estás en la copia. Guárdala cuando termines.'); };
-A.borrarPizarra = el => { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = '¿Seguro? Eliminar'; return; } del('pizarras', E.id); clearTimeout(E.dt); store.set('junior-borrador', null); leave(); toast('Pizarra eliminada'); };
+A.borrarPizarra = el => { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = '¿Seguro? Eliminar'; return; } del('pizarras', E.id); clearTimeout(E.dt); store.set('junior-borrador', null); closeDialog(); leave(); toast('Pizarra eliminada'); };
 
 /* ----- Exportar ----- */
 function sheet(width){
   const g = geom(E.b.court, width), bar = Math.round(width*.05), c = document.createElement('canvas'); c.width = Math.round(width/2)*2; c.height = Math.round((g.h+bar)/2)*2; const x = c.getContext('2d'), b = E.b;
-  return {c, draw(i, pos){ x.setTransform(1,0,0,1,0,0); x.fillStyle = '#0b2668'; x.fillRect(0,0,c.width,c.height); x.fillStyle = '#fff'; x.font = `700 ${bar*.58}px "Barlow Condensed", sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(b.nombre, bar*.4, bar/2, c.width*.5); x.textAlign = 'right'; const lh = bar*.56, lw = logoImg.naturalWidth ? lh*logoImg.naturalWidth/logoImg.naturalHeight : 0; if (lw) x.drawImage(logoImg, c.width-bar*.4-lw, (bar-lh)/2, lw, lh); x.fillText(`Paso ${i+1} de ${b.steps.length}`, c.width-bar*.8-lw, bar/2); x.translate(0,bar); drawBoard(x,g,b,i,pos?{pos}:{}); }};
+  return {c, draw(i, pos, gr){ x.setTransform(1,0,0,1,0,0); x.fillStyle = '#0b2668'; x.fillRect(0,0,c.width,c.height); x.fillStyle = '#fff'; x.font = `700 ${bar*.58}px "Barlow Condensed", sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(b.nombre, bar*.4, bar/2, c.width*.5); x.textAlign = 'right'; const lh = bar*.56, lw = logoImg.naturalWidth ? lh*logoImg.naturalWidth/logoImg.naturalHeight : 0; if (lw) x.drawImage(logoImg, c.width-bar*.4-lw, (bar-lh)/2, lw, lh); x.fillText(b.steps.length>1?`Paso ${i+1} de ${b.steps.length}`:'', c.width-bar*.8-lw, bar/2); x.translate(0,bar); drawBoard(x,g,b,i,pos?{pos,g:gr}:{}); }};
 }
 const blobOf = (c,t,q) => new Promise(r => c.toBlob(r,t,q));
 const expW = () => COURTS[E.b.court].rot ? 1200 : 1800;
@@ -208,7 +282,7 @@ A.expVideo = async () => {
   try {
     const rec = new MediaRecorder(s.c.captureStream(30), {mimeType:mime, videoBitsPerSecond:5e6}), ch = []; rec.ondataavailable = e => e.data.size && ch.push(e.data);
     const done = new Promise((r,j) => { rec.onstop = r; rec.onerror = j; }); rec.start(500); const t0 = performance.now();
-    await new Promise(r => { const iv = setInterval(() => { const t = (performance.now()-t0)/1000, f = frameAt(b,Math.min(t,run)); s.draw(f.i,f.pos); const p = $('#pg'); if (p) p.value = t/tot; if (t>=tot) { clearInterval(iv); r(); } }, 33); });
+    await new Promise(r => { const iv = setInterval(() => { const t = (performance.now()-t0)/1000, f = frameAt(b,Math.min(t,run)); s.draw(f.i,f.pos,f.g); const p = $('#pg'); if (p) p.value = t/tot; if (t>=tot) { clearInterval(iv); r(); } }, 33); });
     rec.stop(); await done; const type = mime.split(';')[0]; E.video = {name:slug(b.nombre)+(type.endsWith('mp4')?'.mp4':'.webm'), blob:new Blob(ch,{type})};
     dialog('<h2>Video listo</h2><p>La animación también queda en la app con la pizarra, así que los jugadores la pueden reproducir sin descargarla.</p><div class="row end"><button class="btn ghost" data-a="close">Cerrar</button><button class="btn" data-a="bajarVideo">Descargar video</button></div>');
   } catch { closeDialog(); toast('No se pudo grabar el video en este dispositivo.'); }
