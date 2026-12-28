@@ -22,8 +22,7 @@ addEventListener('hashchange', () => started && route());
 addEventListener('keydown', e => {
   if (App.route!=='editor' || !E.b || E.ro || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('#dlg').open) return;
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z') { e.preventDefault(); e.shiftKey?A.rehacer():A.deshacer(); }
-  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='c' && E.sel) { e.preventDefault(); A.copiar(); }
-  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='v' && E.copia) { e.preventDefault(); A.pegar(); }
+  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='d') { e.preventDefault(); A.duplicar(); }
   if ((e.key==='Delete'||e.key==='Backspace') && E.sel) { e.preventDefault(); A.borrarSel(); }
 });
 
