@@ -1,6 +1,6 @@
 // Pizarra: lista, visor y editor.
 const CATS = ['Ejercicio','Corto','Presión','Sistema de juego','Salida','Otro'];
-const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false, lista:null, luz:null, junto:false};
+const E = {b:null, id:null, step:0, tool:'mover', sel:null, full:false, pid:null, undo:[], redo:[], play:null, t:0, drag:null, ro:true, changed:false, lista:null, luz:null, junto:false, notas:false, abiertas:new Set()};
 VIEWS.pizarra = () => {
   const cat = App.ui.pcat || 'Todas', all = list('pizarras').filter(b => (App.staff || b.publicada) && (cat==='Todas' || b.cat===cat)).sort((a,b) => (b.creado||0)-(a.creado||0));
   return `<div class="head"><h1>Pizarra</h1>${ed('pizarra')?'<button class="btn" data-a="nuevaPizarra">Nueva pizarra</button>':''}</div>${chips('pcat',['Todas',...CATS].map(c => [c,c]),cat)}
@@ -10,14 +10,14 @@ AFTER.pizarra = () => document.querySelectorAll('canvas[data-th]').forEach(c => 
 A.nuevaPizarra = () => dialog(`<h2>Nueva pizarra</h2><div class="pick">${[['vacia','Cancha vacía','Empieza desde cero'],['once','11 contra 11','Los dos equipos en 4-3-3'],['corto','Corto a favor','Con la salida y el remate animados'],['presion','Presión alta','Seis presionan la salida rival']].map(([k,t,d]) => `<button data-a="crearPizarra" data-k="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div><div class="row end"><button class="btn ghost" data-a="close">Cancelar</button></div>`);
 A.crearPizarra = el => { closeDialog(); const b = plantilla(el.dataset.k); b.nombre = 'Pizarra '+fShort(today()); if (innerHeight>innerWidth) b.court = {h:'v',mh:'mv'}[b.court]||b.court; openBoard(null, b, false); };
 A.verPizarra = el => openBoard(el.dataset.id, clone(S.pizarras[el.dataset.id]), !ed('pizarra'));
-function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, full:false, undo:[], redo:[], play:null, t:0, drag:null, changed:!id, luz:null, junto:false}); go('editor'); }
+function openBoard(id, b, ro){ if (E.play!==null) cancelAnimationFrame(E.play); Object.assign(E, {id, b, ro, step:0, tool:'mover', sel:null, full:false, undo:[], redo:[], play:null, t:0, drag:null, changed:!id, luz:null, junto:false, notas:false, abiertas:new Set()}); go('editor'); }
 
 VIEWS.editor = () => {
   if (!E.b) return empty('Abre una pizarra desde la lista.', '<button class="btn" data-a="go" data-r="pizarra">Ver pizarras</button>');
   const b = E.b;
   return `<div class="ed ${E.ro?'ro':''}"><div class="edtop"><button class="ic" data-a="salirPizarra" aria-label="Volver">${ICON.back}</button>
     ${E.ro?`<h1>${esc(b.nombre)}</h1>`:`<input id="bname" aria-label="Nombre de la pizarra" value="${esc(b.nombre)}" maxlength="70"><button class="btn" data-a="guardarPizarra">Guardar</button>`}<button class="ic" data-a="opciones" aria-label="${E.ro?'Exportar':'Cancha y opciones'}">${svg(TOOLIC.menu)}</button></div>
-  <div class="mid ${listaAbierta()?'conlista':''}" id="mid"><aside class="lista" id="lista" aria-label="Movimientos"></aside><div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Cancha"></canvas><button class="lbtn" data-a="verLista" aria-label="Ver la lista de movimientos">${svg(TOOLIC.lista)}</button></div></div>
+  <div class="mid ${listaAbierta()?'conlista':''}" id="mid"><aside class="lista" id="lista" aria-label="Movimientos"></aside><div class="cancha"><div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Cancha"></canvas><button class="lbtn" data-a="verLista" aria-label="Ver la lista de movimientos">${svg(TOOLIC.lista)}</button><button class="nbtn" id="nbtn" data-a="verNotas" hidden>Notas</button></div><div class="notas" id="notas" hidden></div></div></div>
   <div class="steps" id="steps"></div>${E.ro?'':'<div class="props" id="props"></div><div class="tbar" id="tools"></div>'}</div>`;
 };
 let G = null, stageRO = null;
@@ -220,10 +220,10 @@ function paintList(){
       const bts = (on?`<button class="btn" data-a="desde" data-s="${s}" data-k="${k}">${ICON.play}Desde aquí</button>`:'') + (!E.ro&&k>0?`<button class="btn ghost" data-a="conAnterior" data-s="${s}" data-k="${k}">Con el anterior</button>`:'');
       return `<li class="fila ${on?'on':''}" data-a="fila" data-drop data-s="${s}" data-k="${k}" data-m="${turno(g[0].l)}"><button class="num" ${E.ro?'':'data-grip="fila"'} aria-label="Movimiento ${k+1}">${k+1}</button><div class="movs">${g.map((x,n) => `<div class="mov"><button data-a="fila" data-s="${s}" data-k="${k}" data-id="${esc(x.l.id)}"><i style="background:${esc(punto(x.id))}"></i><span>${n?'+ '+esc(frase(x)):esc(mayus(frase(x)))}</span></button>${E.ro?'':`<span class="grip" data-grip="mov" data-id="${esc(x.l.id)}" aria-hidden="true">⠿</span>`}</div>`).join('')}${bts?`<div class="acc">${bts}</div>`:''}</div></li>`;
     }).join('');
-    return (varios?`<li class="titulo" data-drop data-s="${s}">Paso ${s+1}</li>`:'') + (filas || (varios?`<li class="vacio" data-drop data-s="${s}">Sin movimientos</li>`:''));
+    return (varios||!E.ro?`<li class="titulo" data-drop data-s="${s}">Paso ${s+1}${E.ro?'':campoNota(s)}</li>`:'') + (filas || (varios?`<li class="vacio" data-drop data-s="${s}">Sin movimientos</li>`:''));
   }).join('');
-  el.innerHTML = `<div class="lhead"><b>Movimientos</b><button class="ic" data-a="verLista" aria-label="Ocultar la lista">${svg(TOOLIC.x)}</button></div><div class="lbody">${hay?'':`<p class="hint">${E.ro?'Esta pizarra no tiene movimientos.':'Dibuja un pase, una conducción o un desplazamiento y aparecerá aquí.'}</p>`}<ol>${html}</ol></div>`;
-  el.querySelector('.lbody').scrollTop = y;
+  el.innerHTML = `<div class="lhead"><b>Movimientos</b><button class="ic" data-a="verLista" aria-label="Ocultar la lista">${svg(TOOLIC.x)}</button></div><div class="lbody">${E.ro?'':`<div class="general">${campoNota('g')}</div>`}${hay?'':`<p class="hint">${E.ro?'Esta pizarra no tiene movimientos.':'Dibuja un pase, una conducción o un desplazamiento y aparecerá aquí.'}</p>`}<ol>${html}</ol></div>`;
+  el.querySelectorAll('textarea').forEach(crecer); el.querySelector('.lbody').scrollTop = y;
 }
 function marcaFila(){                       // fila que se está reproduciendo
   const el = $('#lista'); if (!el) return; const f = E.play!==null || E.t>0 ? frameAt(E.b,E.t) : null;
@@ -237,6 +237,34 @@ A.fila = el => {
 };
 A.desde = el => { stopPlay(); const s = +el.dataset.s; E.volver = E.step = s; E.t = inicio(E.b, s, +el.dataset.k)+.001; A.play(); };
 A.conAnterior = el => { const s = +el.dataset.s, k = +el.dataset.k; acomodar(grupos(E.b.steps[s])[k].map(l => l.id), {s, k:k-1, w:'junto'}); };
+/* ----- Notas: objetivo de la jugada (b.nota) y una por paso (st.nota). Son opcionales ----- */
+const notaDe = k => ((k==='g' ? E.b.nota : E.b.steps[k]?.nota) || '');
+const hayNotas = b => [b, ...b.steps].some(x => x.nota?.trim());
+function campoNota(k){
+  const t = notaDe(k), n = k==='g' ? 'Objetivo de la jugada' : 'Nota del paso '+(k+1);
+  return t || E.abiertas.has(k) ? `<textarea class="nota" data-nota="${k}" rows="1" aria-label="${n}" placeholder="${n}">${esc(t)}</textarea>`
+    : `<button class="mas-nota" data-a="abrirNota" data-k="${k}">+ ${k==='g'?'Objetivo':'Nota'}</button>`;
+}
+const crecer = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight+2+'px'; };
+A.abrirNota = el => { const k = el.dataset.k==='g' ? 'g' : +el.dataset.k; E.abiertas.add(k); paintList(); $(`#lista textarea[data-nota="${k}"]`)?.focus(); };
+let escribiendo = null;                     // una sola entrada en deshacer por cada vez que se entra a un campo
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset?.nota || !E.b) return; const k = t.dataset.nota;
+  if (escribiendo!==t) { snap(); escribiendo = t; const u = $('[data-a=deshacer]'); if (u) u.disabled = false; }
+  if (k==='g') E.b.nota = t.value; else E.b.steps[+k].nota = t.value;
+  E.changed = true; keepDraft(); crecer(t); paintNotas();
+});
+document.addEventListener('focusout', e => { if (e.target===escribiendo) escribiendo = null; });
+document.addEventListener('focusin', e => { if (e.target.dataset?.nota) setTimeout(() => e.target.scrollIntoView({block:'nearest'}), 350); });   // cuando ya subió el teclado
+A.verNotas = () => { E.notas = !E.notas; paintNotas(); };
+function paintNotas(){                      // debajo de la cancha, solo si la piden
+  const el = $('#notas'), bt = $('#nbtn'); if (!el || !E.b) return;
+  const hay = hayNotas(E.b), g = E.b.nota?.trim(), p = E.b.steps[E.step]?.nota?.trim();
+  bt.hidden = !hay; bt.classList.toggle('on', E.notas); bt.setAttribute('aria-pressed', E.notas); el.hidden = !(hay && E.notas);
+  if (el.hidden) return;
+  el.innerHTML = (g?`<h3>Objetivo</h3><p>${esc(g)}</p>`:'') + (p?`<h3>${E.b.steps.length>1?'Paso '+(E.step+1):'Qué hacer'}</h3><p>${esc(p)}</p>`:'') || '<p class="hint">Este paso no tiene nota.</p>';
+}
+
 /* Mueve movimientos en la lista. d: paso s, fila k (null = al final) y w: 'junto', 'antes' o 'despues'. */
 function acomodar(ids, d){
   stopPlay(); const G = E.b.steps.map(grupos), firma = x => JSON.stringify(x.map(gs => gs.map(g => g.map(l => l.id).sort())));
@@ -328,7 +356,7 @@ A.borrarSel = () => {
 
 const VELS = [.5,.75,1,1.5,2];
 function paintSteps(){
-  const el = $('#steps'); if (!el) return; const n = E.b.steps.length, v = E.b.vel||1;
+  paintNotas(); const el = $('#steps'); if (!el) return; const n = E.b.steps.length, v = E.b.vel||1;
   el.innerHTML = `<button class="btn play" data-a="play" aria-label="${E.play!==null?'Pausa':'Reproducir'}">${E.play!==null?ICON.pause:ICON.play}<span>${E.play!==null?'Pausa':'Reproducir'}</span></button><button class="btn ghost vel" data-a="vel" aria-label="Velocidad">${String(v).replace('.',',')}×</button><div class="chips scroll">${n>1||!E.ro?E.b.steps.map((s,i) => `<button class="chip ${i===E.step?'on':''}" aria-label="Paso ${i+1}" data-a="paso" data-i="${i}">${i+1}</button>`).join(''):''}${E.ro?'':`<button class="chip mp" data-a="masPaso">+ Paso</button>${n>1?`<button class="ic" data-a="menosPaso" aria-label="Quitar este paso">${ICON.trash}</button>`:''}`}</div>${E.ro?'':`<button class="btn ghost modo" data-a="modo" aria-label="Orden de las flechas">${E.b.modo==='pasos'?'Por pasos':'Automático'}</button>`}${E.ro?botFull():''}`;
   const on = el.querySelector('.chip.on'); if (on) { const p = on.parentElement; if (on.offsetLeft+on.offsetWidth+90>p.scrollLeft+p.clientWidth || on.offsetLeft<p.scrollLeft) p.scrollLeft = on.offsetLeft-20; }
 }
@@ -363,12 +391,82 @@ A.borrarPizarra = el => { if (!el.dataset.sure) { el.dataset.sure = 1; el.textCo
 /* ----- Exportar ----- */
 function sheet(width){
   const g = geom(E.b.court, width), bar = Math.round(width*.05), c = document.createElement('canvas'); c.width = Math.round(width/2)*2; c.height = Math.round((g.h+bar)/2)*2; const x = c.getContext('2d'), b = E.b;
-  return {c, draw(i, pos, gr){ x.setTransform(1,0,0,1,0,0); x.fillStyle = '#0b2668'; x.fillRect(0,0,c.width,c.height); x.fillStyle = '#fff'; x.font = `700 ${bar*.58}px "Barlow Condensed", sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(b.nombre, bar*.4, bar/2, c.width*.5); x.textAlign = 'right'; const lh = bar*.56, lw = logoImg.naturalWidth ? lh*logoImg.naturalWidth/logoImg.naturalHeight : 0; if (lw) x.drawImage(logoImg, c.width-bar*.4-lw, (bar-lh)/2, lw, lh); x.fillText(b.steps.length>1?`Paso ${i+1} de ${b.steps.length}`:'', c.width-bar*.8-lw, bar/2); x.translate(0,bar); drawBoard(x,g,b,i,pos?{pos,g:gr}:{}); }};
+  return {c, draw(i, pos, gr){ x.setTransform(1,0,0,1,0,0); x.fillStyle = '#0b2668'; x.fillRect(0,0,c.width,c.height); franja(x, c.width, bar, pasoDe(i)); x.translate(0,bar); drawBoard(x,g,b,i,pos?{pos,g:gr}:{}); }};
 }
 const blobOf = (c,t,q) => new Promise(r => c.toBlob(r,t,q));
 const expW = () => COURTS[E.b.court].rot ? 1200 : 1800;
-A.expPNG = async () => { const s = sheet(expW()); s.draw(E.step); saveFile(slug(E.b.nombre)+(E.b.steps.length>1?'-paso-'+(E.step+1):'')+'.png', await blobOf(s.c,'image/png')); };
-A.expPDF = async () => { const s = sheet(expW()), pages = [], name = slug(E.b.nombre), n = E.b.steps.length; for (let i=0;i<n;i++) { s.draw(i); pages.push(new Uint8Array(await (await blobOf(s.c,'image/jpeg',.92)).arrayBuffer())); } saveFile(name+'.pdf', makePDF(pages,s.c.width,s.c.height)); };
+
+/* Texto en el lienzo: bloques {t, f: tamaño, b: negrita, gap: espacio antes} cortados en líneas que caben en el ancho */
+const fuente = l => `${l.b?700:500} ${l.f}px Barlow, sans-serif`;
+function partir(x, bloques, ancho){
+  const out = [];
+  for (const q of bloques) {
+    x.font = fuente(q); let gap = q.gap||0;
+    const pon = t => { out.push({...q, t, gap}); gap = 0; };
+    for (const parrafo of q.t.trim().split('\n')) {
+      let linea = '';
+      for (let w of parrafo.split(/\s+/)) {
+        const junta = linea ? linea+' '+w : w;
+        if (x.measureText(junta).width<=ancho) { linea = junta; continue; }
+        if (linea) pon(linea);
+        while (w.length>1 && x.measureText(w).width>ancho) { let n = w.length-1; while (n>1 && x.measureText(w.slice(0,n)).width>ancho) n--; pon(w.slice(0,n)); w = w.slice(n); }
+        linea = w;
+      }
+      pon(linea);
+    }
+  }
+  return out;
+}
+const altoLinea = l => l.f*1.4+l.gap;
+function paginar(lineas, alto){              // reparte las líneas en páginas; un título no queda solo al final
+  const pags = [[]]; let y = 0;
+  lineas.forEach((l,i) => {
+    const sig = lineas[i+1], junto = altoLinea(l)+(l.b&&sig ? altoLinea(sig) : 0);
+    if (y+junto>alto && pags[pags.length-1].length) { pags.push([]); y = 0; }
+    const z = pags[pags.length-1].length ? l : {...l, gap:0}; pags[pags.length-1].push(z); y += altoLinea(z);
+  });
+  return pags;
+}
+function escribe(x, lineas, x0, y, color){
+  x.textAlign = 'left'; x.textBaseline = 'top'; x.fillStyle = color;
+  for (const l of lineas) { y += l.gap; x.font = fuente(l); x.fillText(l.t, x0, y); y += l.f*1.4; }
+}
+const bloquesNotas = (pasos, f) => {         // objetivo y notas de los pasos pedidos
+  const b = E.b, out = [], suma = (tit, t) => { if (t?.trim()) out.push({t:tit, f:f*1.15, b:1, gap:out.length?f:0}, {t, f, gap:f*.2}); };
+  suma('Objetivo', b.nota); pasos.forEach(i => suma(b.steps.length>1 ? 'Paso '+(i+1) : 'Qué hacer', b.steps[i].nota)); return out;
+};
+function franja(x, ancho, bar, der){          // barra azul con el nombre, el logo y el dato de la derecha
+  x.fillStyle = '#0b2668'; x.fillRect(0,0,ancho,bar); x.fillStyle = '#fff'; x.font = `700 ${bar*.58}px "Barlow Condensed", sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(E.b.nombre, bar*.4, bar/2, ancho*.5);
+  x.textAlign = 'right'; const lh = bar*.56, lw = logoImg.naturalWidth ? lh*logoImg.naturalWidth/logoImg.naturalHeight : 0; if (lw) x.drawImage(logoImg, ancho-bar*.4-lw, (bar-lh)/2, lw, lh); x.fillText(der, ancho-bar*.8-lw, bar/2);
+}
+const pasoDe = i => E.b.steps.length>1 ? `Paso ${i+1} de ${E.b.steps.length}` : '';
+A.expPNG = async () => {
+  const s = sheet(expW()), i = E.step; s.draw(i); let c = s.c;
+  const f = Math.round(c.width*.024), m = f*1.3, medir = document.createElement('canvas').getContext('2d'), ls = partir(medir, bloquesNotas([i], f), c.width-2*m);
+  if (ls.length) {                            // con notas, la imagen crece hacia abajo
+    c = document.createElement('canvas'); c.width = s.c.width; c.height = Math.ceil(s.c.height+ls.reduce((a,l) => a+altoLinea(l),0)+2*m);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(s.c,0,0); escribe(x, ls, m, s.c.height+m, '#10264d');
+  }
+  saveFile(slug(E.b.nombre)+(E.b.steps.length>1?'-paso-'+(i+1):'')+'.png', await blobOf(c,'image/png'));
+};
+/* PDF en hojas A4 paradas: una por paso con la cancha y la lista de movimientos; las notas van aparte, al final. */
+const PW = 1240, PH = 1754, PM = 60, BAR = 84;
+function paginasPDF(){
+  const b = E.b, c = Object.assign(document.createElement('canvas'), {width:PW, height:PH}), x = c.getContext('2d'), pags = [];
+  const hoja = der => { x.setTransform(1,0,0,1,0,0); x.fillStyle = '#fff'; x.fillRect(0,0,PW,PH); franja(x, PW, BAR, der); };
+  b.steps.forEach((st,i) => {
+    let g = geom(b.court, PW-2*PM); const maxH = PH*.6; if (g.h>maxH) g = geom(b.court, maxH*g.ratio);
+    const movs = quienes(st).map((fila,n) => ({t:`${n+1}. ${fila.map((q,j) => j ? frase(q) : mayus(frase(q))).join(' + ')}`, f:27, gap:8}));
+    const ls = movs.length ? partir(x, [{t:'Movimientos', f:32, b:1}, ...movs], PW-2*PM) : [], top = BAR+30+g.h+34;
+    const [primera, ...resto] = paginar(ls, PH-top-PM), sigue = resto.length ? paginar(resto.flat(), PH-BAR-2*PM) : [];
+    pags.push(() => { hoja(pasoDe(i)); x.save(); x.translate((PW-g.w)/2, BAR+30); drawBoard(x,g,b,i); x.restore(); escribe(x, primera, PM, top, '#10264d'); });
+    sigue.forEach(p => pags.push(() => { hoja(pasoDe(i)); escribe(x, p, PM, BAR+PM, '#10264d'); }));
+  });
+  const notas = partir(x, bloquesNotas(b.steps.map((_,i) => i), 30), PW-2*PM);
+  if (notas.length) paginar(notas, PH-BAR-2*PM).forEach(p => pags.push(() => { hoja('Notas'); escribe(x, p, PM, BAR+PM, '#10264d'); }));
+  return {c, pags};
+}
+A.expPDF = async () => { const {c, pags} = paginasPDF(), jpgs = []; for (const dibuja of pags) { dibuja(); jpgs.push(new Uint8Array(await (await blobOf(c,'image/jpeg',.92)).arrayBuffer())); } saveFile(slug(E.b.nombre)+'.pdf', makePDF(jpgs,c.width,c.height)); };
 function makePDF(jpgs, w, h){
   const enc = new TextEncoder(), parts = [], off = []; let len = 0;
   const push = d => { const u = typeof d==='string'?enc.encode(d):d; parts.push(u); len += u.length; }, obj = (n,...d) => { off[n] = len; push(`${n} 0 obj\n`); d.forEach(push); push('\nendobj\n'); };
@@ -380,16 +478,29 @@ function makePDF(jpgs, w, h){
   const x = len, n = 3+N*3; push(`xref\n0 ${n}\n0000000000 65535 f \n`); for (let i=1;i<n;i++) push(String(off[i]).padStart(10,'0')+' 00000 n \n'); push(`trailer<</Size ${n}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
 }
-A.expVideo = async () => {
+/* Pantallas de notas al comienzo del video, con el tiempo que toma leerlas (unas 180 palabras por minuto) */
+function intro(c){
+  const x = c.getContext('2d'), f = Math.round(Math.max(c.width,c.height)*.028), m = f*1.6, bar = Math.round(c.width*.05);
+  const ls = partir(x, bloquesNotas(E.b.steps.map((_,i) => i), f), c.width-2*m); let t = 0;
+  const pags = paginar(ls, c.height-bar-2*m).map(p => { const dur = Math.max(3, p.map(l => l.t).join(' ').split(/\s+/).filter(Boolean).length/3); t += dur; return {p, hasta:t}; });
+  return {dur:t, draw(at){ const n = pags.findIndex(q => at<q.hasta), q = pags[n<0 ? pags.length-1 : n]; x.setTransform(1,0,0,1,0,0); x.fillStyle = '#0b2668'; x.fillRect(0,0,c.width,c.height); franja(x, c.width, bar, pags.length>1?`Notas ${n+1} de ${pags.length}`:'Notas'); escribe(x, q.p, m, bar+m, '#fff'); }};
+}
+A.expVideo = () => {
+  if (E.rec) return; if (!hayNotas(E.b)) return grabar(false);
+  const seg = Math.ceil(intro(sheet(COURTS[E.b.court].rot?900:1280).c).dur);
+  dialog(`<h2>¿Incluir las notas?</h2><p>Se muestran al comienzo, unos ${seg<90 ? seg+' segundos' : Math.round(seg/60)+' minutos'} de lectura, y después empieza la jugada.</p><div class="row end"><button class="btn ghost" data-a="videoNotas" data-v="0">Sin notas</button><button class="btn" data-a="videoNotas" data-v="1">Con las notas</button></div>`);
+};
+A.videoNotas = el => { closeDialog(); grabar(el.dataset.v==='1'); };
+async function grabar(conNotas){
   if (E.rec) return;
   const mime = window.MediaRecorder && ['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'].find(m => MediaRecorder.isTypeSupported(m));
   if (!mime || !HTMLCanvasElement.prototype.captureStream) return toast('Este navegador no puede grabar video. Prueba con Chrome o Safari actualizado.');
-  stopPlay(); E.rec = true; const b = E.b, s = sheet(COURTS[b.court].rot?900:1280), run = duration(b), tot = run+.4; s.draw(0);
+  stopPlay(); E.rec = true; const b = E.b, s = sheet(COURTS[b.court].rot?900:1280), n = conNotas ? intro(s.c) : null, pre = n?.dur||0, run = duration(b), tot = pre+run+.4; n ? n.draw(0) : s.draw(0);
   dialog('<h2>Grabando el video</h2><p>Se graba a velocidad real. Mantén esta pantalla abierta.</p><progress id="pg" max="1" value="0"></progress>');
   try {
     const rec = new MediaRecorder(s.c.captureStream(30), {mimeType:mime, videoBitsPerSecond:5e6}), ch = []; rec.ondataavailable = e => e.data.size && ch.push(e.data);
     const done = new Promise((r,j) => { rec.onstop = r; rec.onerror = j; }); rec.start(500); const t0 = performance.now();
-    await new Promise(r => { const iv = setInterval(() => { const t = (performance.now()-t0)/1000, f = frameAt(b,Math.min(t,run)); s.draw(f.i,f.pos,f.g); const p = $('#pg'); if (p) p.value = t/tot; if (t>=tot) { clearInterval(iv); r(); } }, 33); });
+    await new Promise(r => { const iv = setInterval(() => { const t = (performance.now()-t0)/1000; if (t<pre) n.draw(t); else { const f = frameAt(b,Math.min(t-pre,run)); s.draw(f.i,f.pos,f.g); } const p = $('#pg'); if (p) p.value = t/tot; if (t>=tot) { clearInterval(iv); r(); } }, 33); });
     rec.stop(); await done; const type = mime.split(';')[0]; E.video = {name:slug(b.nombre)+(type.endsWith('mp4')?'.mp4':'.webm'), blob:new Blob(ch,{type})};
     dialog('<h2>Video listo</h2><p>La animación también queda en la app con la pizarra, así que los jugadores la pueden reproducir sin descargarla.</p><div class="row end"><button class="btn ghost" data-a="close">Cerrar</button><button class="btn" data-a="bajarVideo">Descargar video</button></div>');
   } catch { closeDialog(); toast('No se pudo grabar el video en este dispositivo.'); }
