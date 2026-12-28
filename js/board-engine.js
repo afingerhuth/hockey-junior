@@ -47,9 +47,9 @@ const largo = pts => pts.reduce((a,p,i) => i ? a+dist(p,pts[i-1]) : 0, 0);
 function plan(st){                          // turnos del paso, con el inicio y el fin de cada flecha
   const ms = turnos(st); if (!ms.length) return [{m:0, dur:st.dur||.8, ls:[]}];
   return ms.map(m => {
-    const ls = acts(st).filter(l => turno(l)===m).map(l => ({l, a:0, b:st.dur ? st.dur*(SPEED[l.t]||1) : Math.max(.45, Math.min(3.2, largo(l.pts)/(VEL[l.t]||10)))}));
+    const ls = acts(st).filter(l => turno(l)===m).map(l => ({l, a:0, b:(st.dur ? st.dur*(SPEED[l.t]||1) : Math.max(.45, Math.min(3.2, largo(l.pts)/(VEL[l.t]||10))))/(l.rap||1)}));   // rap: velocidad propia de la flecha
     if (!st.dur) for (const x of ls) if (!x.l.obj) { const c = ls.find(y => y.l.obj && y.b>x.b && dist(fin(y.l),fin(x.l))<3.5); if (c) { x.a = c.b-x.b; x.b = c.b; } }   // pase al espacio: pelota y jugador llegan juntos
-    return {m, ls, dur:st.dur || Math.max(...ls.map(x => x.b))};
+    return {m, ls, dur:st.dur && !ls.some(x => x.l.rap) ? st.dur : Math.max(...ls.map(x => x.b))};
   });
 }
 const largoPaso = pl => pl.reduce((a,g) => a+g.dur, ENTRE*(pl.length-1));

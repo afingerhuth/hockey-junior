@@ -234,6 +234,19 @@ function frase({l, id}){
   return LINES[l.t].n+(q?' '+de(q):'')+((l.t==='pase'||l.t==='libre')&&to ? ' '+al(to) : '');
 }
 const mayus = t => t[0].toUpperCase()+t.slice(1);
+const RAPS = [.25,.5,.75,1,1.5,2,3], veces = v => String(v).replace('.',',')+'×';
+/* Velocidad propia de un movimiento. Se aplica a la flecha elegida o, si se eligió una fila, a todas las de la fila. */
+const elegidos = () => { const ms = acts(cur()), uno = ms.find(l => l.id===E.sel); return uno ? [uno] : ms.filter(l => E.luz?.includes(l.id)); };
+function ritmo(){
+  const ls = E.play===null ? elegidos() : [], v = [...new Set(ls.map(l => l.rap||1))], x = v.length===1 ? v[0] : null;
+  const bt = (d,n,no) => `<button class="btn ghost" data-a="ritmo" data-v="${d}" ${no?'disabled':''}>${n}</button>`;
+  return `<div class="rit"><small>${ls.length?'Velocidad de este movimiento':'Toca un movimiento para cambiar su velocidad'}</small><div>${bt(-1,'Más lento',!ls.length||ls.every(l => (l.rap||1)<=RAPS[0]))}<output>${ls.length?(x?veces(x):'Varias'):'–'}</output>${bt(1,'Más rápido',!ls.length||ls.every(l => (l.rap||1)>=RAPS.at(-1)))}</div></div>`;
+}
+A.ritmo = el => {
+  const ls = elegidos(), d = +el.dataset.v; if (!ls.length) return; stopPlay(); snap();
+  ls.forEach(l => { const v = l.rap||1, n = d>0 ? RAPS.find(r => r>v) : RAPS.findLast(r => r<v); if (n===1) delete l.rap; else if (n) l.rap = n; });
+  paint(); paintTools();
+};
 const punto = id => { const i = item(id); return i ? i.color || TEAMCOL[i.t==='persona'?'N':i.t.endsWith('a')?'A':'B'] : '#ffe45c'; };
 function avisaChoque(a, b){
   const i = a.obj && a.obj===b.obj && item(a.obj);
@@ -247,11 +260,11 @@ function paintList(){
     const filas = quienes(st).map((g,k) => {
       const on = E.play===null && s===E.step && g.some(({l}) => l.id===E.sel || E.luz?.includes(l.id));
       const bts = (on?`<button class="btn" data-a="desde" data-s="${s}" data-k="${k}">${ICON.play}Desde aquí</button>`:'') + (!E.ro&&k>0?`<button class="btn ghost" data-a="conAnterior" data-s="${s}" data-k="${k}">Con el anterior</button>`:'');
-      return `<li class="fila ${on?'on':''}" data-a="fila" data-drop data-s="${s}" data-k="${k}" data-m="${turno(g[0].l)}"><button class="num" ${E.ro?'':'data-grip="fila"'} aria-label="Movimiento ${k+1}">${k+1}</button><div class="movs">${g.map((x,n) => `<div class="mov"><button data-a="fila" data-s="${s}" data-k="${k}" data-id="${esc(x.l.id)}"><i style="background:${esc(punto(x.id))}"></i><span>${n?'+ '+esc(frase(x)):esc(mayus(frase(x)))}</span></button>${E.ro?'':`<span class="grip" data-grip="mov" data-id="${esc(x.l.id)}" aria-hidden="true">⠿</span>`}</div>`).join('')}${bts?`<div class="acc">${bts}</div>`:''}</div></li>`;
+      return `<li class="fila ${on?'on':''}" data-a="fila" data-drop data-s="${s}" data-k="${k}" data-m="${turno(g[0].l)}"><button class="num" ${E.ro?'':'data-grip="fila"'} aria-label="Movimiento ${k+1}">${k+1}</button><div class="movs">${g.map((x,n) => `<div class="mov"><button data-a="fila" data-s="${s}" data-k="${k}" data-id="${esc(x.l.id)}"><i style="background:${esc(punto(x.id))}"></i><span>${n?'+ '+esc(frase(x)):esc(mayus(frase(x)))}</span>${x.l.rap?`<em>${veces(x.l.rap)}</em>`:''}</button>${E.ro?'':`<span class="grip" data-grip="mov" data-id="${esc(x.l.id)}" aria-hidden="true">⠿</span>`}</div>`).join('')}${bts?`<div class="acc">${bts}</div>`:''}</div></li>`;
     }).join('');
     return (varios||!E.ro?`<li class="titulo" data-drop data-s="${s}">Paso ${s+1}${E.ro?'':campoNota(s)}</li>`:'') + (filas || (varios?`<li class="vacio" data-drop data-s="${s}">Sin movimientos</li>`:''));
   }).join('');
-  el.innerHTML = `<div class="lhead"><b>Movimientos</b><button class="ic" data-a="verLista" aria-label="Ocultar la lista">${svg(TOOLIC.x)}</button></div><div class="lbody">${E.ro?'':`<div class="general">${campoNota('g')}</div>`}${hay?'':`<p class="hint">${E.ro?'Esta pizarra no tiene movimientos.':'Dibuja un pase, una conducción o un desplazamiento y aparecerá aquí.'}</p>`}<ol>${html}</ol></div>`;
+  el.innerHTML = `<div class="lhead"><b>Movimientos</b><button class="ic" data-a="verLista" aria-label="Ocultar la lista">${svg(TOOLIC.x)}</button></div><div class="lbody">${E.ro?'':`<div class="general">${campoNota('g')}</div>`}${hay?'':`<p class="hint">${E.ro?'Esta pizarra no tiene movimientos.':'Dibuja un pase, una conducción o un desplazamiento y aparecerá aquí.'}</p>`}<ol>${html}</ol></div>${E.ro||!hay?'':ritmo()}`;
   el.querySelectorAll('textarea').forEach(crecer); el.querySelector('.lbody').scrollTop = y;
 }
 function marcaFila(){                       // fila que se está reproduciendo
