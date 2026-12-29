@@ -7,7 +7,14 @@ const secs = () => Object.keys(NAMES).filter(k => k==='perfil' ? !App.staff : k=
 const me = () => { const k = !App.canStaff && App.srv?.jugador || !App.canStaff && S.perfiles[App.uid]?.jugador || App.ui.yo; return S.jugadores[k] ? k : ''; };
 const horario = s => s.hora ? s.hora+(s.fin?` a ${s.fin}`:'') : '';
 const gimnasio = s => s.gym ? `Gimnasio de ${s.gym}` : '';
-const pasada = s => { const d = new Date(), h = s.fin || (s.hora ? pad(Math.min(23,+s.hora.slice(0,2)+2))+s.hora.slice(2) : '24'); return s.fecha<today() || (s.fecha===today() && h<=pad(d.getHours())+':'+pad(d.getMinutes())); };
+/* Una actividad puede durar varios días: fecha es el primero y hasta, el último. */
+const finDe = s => s.hasta && s.hasta>s.fecha ? s.hasta : s.fecha;
+const enDia = (s,f) => s.fecha<=f && f<=finDe(s);
+const rangoF = s => { const b = finDe(s); if (b===s.fecha) return fLong(s.fecha); const x = day(s.fecha), y = day(b); return `${DIA[x.getDay()]} ${x.getDate()}${x.getMonth()===y.getMonth()?'':' de '+MES[x.getMonth()]} a ${fLong(b)}`; };
+const conLista = s => !['Otro','Torneo','Viaje'].includes(s.tipo);
+// Lo que se pasa lista: una fila por día. El primer día usa el id de la actividad; los demás, id~2, id~3… así la asistencia sigue a la actividad si se mueve.
+const diasLista = ss => ss.filter(conLista).flatMap(s => { const n = Math.min(60, diffDays(s.fecha,finDe(s))+1); return Array.from({length:n}, (_,i) => ({...s, id:i?`${s.id}~${i+1}`:s.id, fecha:i?addDays(s.fecha,i):s.fecha})); }).sort((a,b) => (a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
+const pasada = s => { const d = new Date(), b = finDe(s), h = s.fin || (s.hora && b===s.fecha ? pad(Math.min(23,+s.hora.slice(0,2)+2))+s.hora.slice(2) : '24'); return b<today() || (b===today() && h<=pad(d.getHours())+':'+pad(d.getMinutes())); };
 const doble = (ss,s) => ss.filter(x => x.fecha===s.fecha).length>1;       // dos actividades el mismo día: se muestra la hora
 const logoSrc = () => { const k = S.config.app?.logo; return imgOk(S.logos[k]?.img) || (LOGOS[k]||LOGOS.vertical)[1]; };
 const sesiones = () => list('sesiones').sort((a,b) => (a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||'')));
@@ -24,38 +31,25 @@ function feed(){
   const ok = secs(); return f.filter(x => ok.includes(x.r)).sort((a,b) => b.c-a.c).slice(0,12);
 }
 VIEWS.inicio = () => { if (!App.staff) return inicioJugador();
-  const T = today(), next = sesiones().find(s => !pasada(s)), n = next && diffDays(T,next.fecha), mes = T.slice(0,7), fx = feed();
-  const as = ratio(sesiones().filter(s => s.fecha.startsWith(mes))), tot = players().length, out = list('disponibilidad').filter(d => S.jugadores[d.id]).length;
+  const T = today(), next = sesiones().find(s => !pasada(s)), n = next && diffDays(T,next.fecha), mes = T.slice(0,7), fx = feed(), lh = diasLista(sesiones()).find(x => x.fecha===T);
+  const as = ratio(diasLista(sesiones()).filter(s => s.fecha.startsWith(mes))), tot = players().length, out = list('disponibilidad').filter(d => S.jugadores[d.id]).length;
   return `<section class="hero"><svg class="pitch" viewBox="0 0 400 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M400 20H60v200h340M230 20v200M400 44a76 76 0 000 152"/><path class="dash" d="M400 18a102 102 0 000 204"/></svg><div>
     <img class="hlogo" src="${LOGO_H}" alt="Chile Hockey">
-    ${next?`<p>${n===0?'Hoy':n===1?'Mañana':`En ${n} días`}</p><h1>${esc(next.titulo)}</h1><p class="big">${cap(fLong(next.fecha))}${next.hora?`, ${esc(horario(next))}`:''}</p><p>${esc([next.lugar,gimnasio(next),next.nota].filter(Boolean).join('. '))}</p>`:`<h1>Sin actividades próximas</h1><p>${ed('calendario')?'Agrega los entrenamientos en el calendario.':'Aquí verás el próximo entrenamiento.'}</p>`}
-    <div class="row">${ed('asistencia')&&next&&n===0?`<button class="btn white" data-a="lista" data-id="${esc(next.id)}">Pasar lista</button>`:`<button class="btn white" data-a="go" data-r="calendario">Ver calendario</button>`}</div></div></section>
+    ${next?`<p>${n<=0?'Hoy':n===1?'Mañana':`En ${n} días`}</p><h1>${esc(next.titulo)}</h1><p class="big">${cap(rangoF(next))}${next.hora?`, ${esc(horario(next))}`:''}</p><p>${esc([next.lugar,gimnasio(next),next.nota].filter(Boolean).join('. '))}</p>`:`<h1>Sin actividades próximas</h1><p>${ed('calendario')?'Agrega los entrenamientos en el calendario.':'Aquí verás el próximo entrenamiento.'}</p>`}
+    <div class="row">${ed('asistencia')&&lh?`<button class="btn white" data-a="lista" data-id="${esc(lh.id)}">Pasar lista</button>`:`<button class="btn white" data-a="go" data-r="calendario">Ver calendario</button>`}</div></div></section>
   ${App.staff?`<div class="kpis">${ve('asistencia')?`<button data-a="go" data-r="asistencia"><b>${as==null?'Sin lista':as+' %'}</b><span>Asistencia de ${MES[+mes.slice(5)-1]}</span></button>`:''}${secs().includes('lesionados')?`<button data-a="go" data-r="lesionados"><b>${tot-out} de ${tot}</b><span>Jugadores disponibles</span></button>`:''}${ve('partidos')?`<button data-a="go" data-r="partido"><b>${live()?'En curso':ed('partidos')?'Botonera':'Partidos'}</b><span>${live()?(ed('partidos')?'Volver al partido':'Ver el partido'):ed('partidos')?'Registrar un partido':'Ver las estadísticas'}</span></button>`:''}</div>`:''}${avisosPorConfirmar()}
   <h2>Lo último</h2>${fx.length?`<ul class="rows feed">${fx.map(x => `<li><button data-a="abrir" data-r="${x.r}" data-x="${esc(x.x)}">${ICON[x.r]}<span class="grow"><b>${esc(x.d)}</b><span class="meta">${esc(x.t)}</span></span><span class="meta">${ago(x.c)}</span></button></li>`).join('')}</ul>`:empty('Lo que se publique en la app aparecerá aquí.')}`;
 };
 A.abrir = el => { const {r,x} = el.dataset; if (r==='pizarra' && x) return openBoard(x, clone(S.pizarras[x]), !ed('pizarra')); if (r==='foro') App.ui.hilo = x; if (r==='partido') App.ui.match = x; go(r); };
-A.lista = el => { App.ui.ses = el.dataset.id; App.ui.asMes = S.sesiones[el.dataset.id].fecha.slice(0,7); App.ui.asV = 'lista'; go('asistencia'); };
+A.lista = el => { const x = diasLista(sesiones()).find(s => s.id===el.dataset.id); if (!x) return; App.ui.ses = x.id; App.ui.asMes = x.fecha.slice(0,7); App.ui.asV = 'lista'; go('asistencia'); };
 FORMS.yo = () => ({title:'¿Quién eres?', fields:[{k:'yo',label:'Tu nombre',type:'select',opts:[['','Elige tu nombre'],...players().map(p => [p.id,p.nombre])]}], values:{yo:me()}, save:v => { App.ui.yo = v.yo; store.set('junior-yo', v.yo); return v.yo?'Hola, '+pname(v.yo):'Guardado'; }});
 
 /* ---------- Calendario ---------- */
-const TIPOS = ['Entrenamiento','Partido','Físico','Evaluación','Otro'];
+const TIPOS = ['Entrenamiento','Partido','Físico','Evaluación','Otro','Torneo','Concentración','Viaje','Reunión'];   // el orden fija el color: los nuevos van al final
 function monthBar(k, cur){                  // febrero solo aparece si tiene actividades
-  const y = +cur.slice(0,4), mm = cur.slice(5), ms = [1,2,3,4,5,6,7,8,9,10,11,12].filter(m => m!==2 || mm==='02' || sesiones().some(s => s.fecha.startsWith(`${y}-02`)));
+  const y = +cur.slice(0,4), mm = cur.slice(5), ms = [1,2,3,4,5,6,7,8,9,10,11,12].filter(m => m!==2 || mm==='02' || sesiones().some(s => s.fecha.slice(0,7)<=`${y}-02` && finDe(s).slice(0,7)>=`${y}-02`));
   return `<div class="months"><button class="ic" data-a="set" data-k="${k}" data-v="${y-1}-${mm}" aria-label="Año anterior">${ICON.back}</button><b>${y}</b><button class="ic flip" data-a="set" data-k="${k}" data-v="${y+1}-${mm}" aria-label="Año siguiente">${ICON.back}</button>${chips(k, ms.map(m => [`${y}-${pad(m)}`, cap(MES[m-1])]), cur)}</div>`;
 }
-VIEWS.calendario = () => {
-  const cur = App.ui.mes || (sesiones().find(s => !pasada(s))?.fecha || today()).slice(0,7), [y,m] = cur.split('-').map(Number), T = today(), ss = sesiones().filter(s => s.fecha.startsWith(cur));
-  const cells = [...Array((new Date(y,m-1,1).getDay()+6)%7).fill(''), ...Array.from({length:new Date(y,m,0).getDate()},(_,i) => `${cur}-${pad(i+1)}`)]; while (cells.length%7) cells.push('');
-  return `<div class="head"><h1>${cap(MES[m-1])} ${y}</h1>${ed('calendario')?btnForm('sesion','Agregar actividad'):''}</div>${monthBar('mes',cur)}
-  <div class="cal"><div class="dow">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<span>${d}</span>`).join('')}</div><div class="grid">${cells.map(f => { if (!f) return '<div class="off"></div>'; const e = ss.filter(s => s.fecha===f); return `<button class="${f===T?'today':''}" data-a="dia" data-f="${f}" aria-label="${fLong(f)}${e.length?': '+esc(e.map(s => s.titulo).join(', ')):''}"><i>${+f.slice(8)}</i>${e.map(s => `<span class="t${TIPOS.indexOf(s.tipo)}">${esc(s.hora||'')} ${esc(s.titulo)}</span>`).join('')}</button>`; }).join('')}</div></div>
-  <div class="row">${ed('calendario')?btnForm('repetir','Repetir por semana','ghost')+btnForm('importCal','Importar planilla','ghost'):''}<button class="btn ghost" data-a="ics">Pasar al calendario del teléfono</button></div>
-  <h2>Actividades del mes</h2>${ss.length?`<ul class="rows">${ss.map(s => `<li><button data-a="dia" data-f="${s.fecha}"><span class="date"><b>${+s.fecha.slice(8)}</b>${DIA[day(s.fecha).getDay()].slice(0,3)}</span><span class="grow"><b>${esc(s.titulo)}</b><span class="meta">${esc([horario(s),s.lugar,s.gym&&'Gimnasio '+s.gym,s.nota].filter(Boolean).join(' · '))}</span></span><span class="tag t${TIPOS.indexOf(s.tipo)}">${esc(s.tipo)}</span></button></li>`).join('')}</ul>`:empty('No hay actividades este mes.')}`;
-};
-A.dia = el => { const f = el.dataset.f, e = sesiones().filter(s => s.fecha===f); if (!e.length) { if (ed('calendario')) openForm('sesion', null, {fecha:f}); return; }
-  dialog(`<h2>${cap(fLong(f))}</h2>${e.map(s => `<div class="band"><b>${esc(s.titulo)}</b><span>${esc([horario(s),s.lugar,s.tipo].filter(Boolean).join(' · '))}</span>${s.gym?`<span>${esc(gimnasio(s))}</span>`:''}${s.nota?`<span>${esc(s.nota)}</span>`:''}${ed('asistencia')||ed('calendario')?`<div class="row">${ed('asistencia')?`<button class="btn" data-a="irLista" data-id="${esc(s.id)}">Pasar lista</button>`:''}${ed('calendario')?`<button class="btn white" data-a="form" data-k="sesion" data-id="${esc(s.id)}">Editar</button>`:''}</div>`:''}</div>`).join('')}<div class="row end"><button class="btn ghost" data-a="close">Cerrar</button></div>`); };
-A.irLista = el => { closeDialog(); A.lista(el); };
-FORMS.sesion = id => { const s = S.sesiones[id]; return {title:s?'Editar actividad':'Nueva actividad', fields:[{k:'titulo',label:'Nombre',req:1},{k:'tipo',label:'Tipo',type:'select',opts:TIPOS,half:1},{k:'fecha',label:'Fecha',type:'date',req:1,half:1},{k:'hora',label:'Empieza',type:'time',half:1},{k:'fin',label:'Termina',type:'time',half:1},{k:'lugar',label:'Lugar',half:1},{k:'gym',label:'Gimnasio',ph:'17:00 a 18:00',half:1},{k:'nota',label:'Indicaciones para los jugadores',type:'textarea'}], values:s||{titulo:'Entrenamiento',tipo:'Entrenamiento',fecha:today(),hora:'19:30'},
-  save:v => { put('sesiones', id||uid(), v); App.ui.mes = v.fecha.slice(0,7); }, del:s&&(() => { del('sesiones',id); if (S.asistencia[id]) del('asistencia',id); })}; };
 FORMS.repetir = () => ({title:'Repetir entrenamientos', ok:'Crear', fields:[{k:'titulo',label:'Nombre',req:1},{k:'dias',label:'Días',type:'days'},{k:'desde',label:'Desde',type:'date',req:1,half:1},{k:'hasta',label:'Hasta',type:'date',req:1,half:1},{k:'hora',label:'Hora',type:'time',half:1},{k:'lugar',label:'Lugar',half:1},{k:'feb',label:'Saltar febrero',type:'check'}], values:{titulo:'Entrenamiento',dias:[1,3,5],desde:today(),hasta:addDays(today(),60),hora:'19:30',feb:true},
   save:v => { if (!v.dias.length) { toast('Elige al menos un día'); return false; } const n = diffDays(v.desde,v.hasta); if (n<0||n>400) { toast('Revisa las fechas: máximo un año'); return false; }
     let c = 0; const ex = new Set(sesiones().map(s => s.fecha+norm(s.titulo))); for (let i=0;i<=n;i++) { const f = addDays(v.desde,i); if (!v.dias.includes(day(f).getDay()) || (v.feb&&f.slice(5,7)==='02') || ex.has(f+norm(v.titulo))) continue; put('sesiones',uid(),{titulo:v.titulo,tipo:'Entrenamiento',fecha:f,hora:v.hora,lugar:v.lugar,nota:''}); c++; } return `${c} entrenamientos creados`; }});
@@ -68,9 +62,10 @@ function parseDate(t){
   return null;
 }
 const parseTable = t => t.split(/\r?\n/).filter(l => l.trim()).map(l => (l.includes('\t')?l.split('\t'):l.includes(';')?l.split(';'):l.split(',')).map(c => c.trim().replace(/^\ufeff|^"|"$/g,'')));
+const cargarXLSX = () => window.XLSX || new Promise((r,j) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = r; s.onerror = j; document.head.append(s); });
 async function readSheet(file, todas){
   if (/\.(csv|tsv|txt)$/i.test(file.name)) return parseTable(await file.text());
-  if (!window.XLSX) await new Promise((r,j) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = r; s.onerror = j; document.head.append(s); });
+  await cargarXLSX();
   const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true}); const rows = n => XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:false, dateNF:'yyyy-mm-dd', defval:''}).map(r => r.map(c => String(c).trim())).filter(r => r.some(Boolean));
   return todas ? wb.SheetNames.flatMap(n => [[n],...rows(n)]) : rows(wb.SheetNames[0]);
 }
@@ -89,21 +84,7 @@ function calMensual(rows){
   }
   return out;
 }
-function guardarMensual(ds){
-  let c = 0, u = 0; for (const d of ds) { const s = list('sesiones').find(x => x.fecha===d.fecha && (x.hora||'')===d.hora);
-    if (s) { if (['fin','lugar','gym','nota'].some(k => (s[k]||'')!==d[k])) { patch('sesiones',s.id,d); u++; } } else { put('sesiones','c'+d.fecha.replace(/-/g,'')+(d.hora.slice(0,2)||'x'),{titulo:'Entrenamiento',tipo:'Entrenamiento',...d}); c++; } }
-  App.ui.mes = ds[0].fecha.slice(0,7); return c||u ? `${c} ${c===1?'actividad nueva':'actividades nuevas'}, ${u} ${u===1?'actualizada':'actualizadas'}` : 'El calendario ya estaba al día';
-}
-FORMS.importCal = () => ({title:'Importar calendario', ok:'Importar', fields:[{type:'note',label:'Una actividad por fila: fecha, hora, lugar y nombre. Las filas sin fecha se saltan. También sirve el Excel mensual del cuerpo técnico, con una hoja por mes.'},...importFields('05-01-2027\t19:30\tCancha 1\tEntrenamiento')], values:{},
-  save:async v => { const rows = await importRows(v, true); if (!rows) return false; const mens = calMensual(rows); if (mens.length) return guardarMensual(mens); let c = 0;
-    for (const r of rows) { const fi = r.findIndex(x => parseDate(x)); if (fi<0) continue; const fecha = parseDate(r[fi]), hi = r.findIndex((x,i) => i!==fi && /^\d{1,2}:\d{2}/.test(x)), h = hi>=0 && r[hi].match(/^(\d{1,2}):(\d{2})/), rest = r.filter((x,i) => i!==fi && i!==hi && x && !DIA.includes(norm(x).replace('miercoles','miércoles').replace('sabado','sábado')));
-      const ti = rest.findIndex(x => /partido|amistoso|entren|fisic|test|evalua/.test(norm(x))), titulo = ti>=0?rest[ti]:rest[1]||'Entrenamiento', nt = norm(titulo);
-      put('sesiones',uid(),{fecha,hora:h?pad(h[1])+':'+h[2]:'',lugar:rest.find(x => x!==titulo)||'',titulo,tipo:/partido|amistoso/.test(nt)?'Partido':/entren/.test(nt)?'Entrenamiento':/fisic/.test(nt)?'Físico':/test|evalua/.test(nt)?'Evaluación':'Entrenamiento',nota:''}); if (!c) App.ui.mes = fecha.slice(0,7); c++; }
-    if (!c) { toast('No encontré fechas en la planilla'); return false; } return c===1?'1 actividad importada':`${c} actividades importadas`; }});
-A.ics = () => { const f = sesiones().filter(s => s.fecha>=today()); if (!f.length) return toast('No hay actividades futuras');
-  const q = s => String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/([,;])/g,'\\$1'), st = new Date().toISOString().replace(/[-:]|\.\d+/g,'');
-  saveFile('calendario-junior.ics', ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hockey Junior//ES',...f.flatMap(s => { const d = s.fecha.replace(/-/g,''), g = (s.gym||'').match(/^\d\d:\d\d/)?.[0], ini = g && g<s.hora ? g : s.hora, t = ini?.replace(':',''); return ['BEGIN:VEVENT','UID:'+s.id+'@hockey-junior','DTSTAMP:'+st, t?`DTSTART:${d}T${t}00`:`DTSTART;VALUE=DATE:${d}`, ...(t?[s.fin?`DTEND:${d}T${s.fin.replace(':','')}00`:'DURATION:PT2H']:[]), 'SUMMARY:'+q(s.titulo),'LOCATION:'+q(s.lugar),'DESCRIPTION:'+q([gimnasio(s),s.gym&&`Cancha de ${horario(s)}`,s.nota].filter(Boolean).join('. ')),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+q(s.titulo),'TRIGGER:-PT2H','END:VALARM','END:VEVENT']; }),'END:VCALENDAR'].join('\r\n')); };
-function avisoHoy(){ const e = sesiones().filter(s => s.fecha===today()); if (!e.length || store.get('junior-aviso')===today() || $('#dlg').open) return; store.set('junior-aviso', today());
+function avisoHoy(){ const e = sesiones().filter(s => enDia(s,today())); if (!e.length || store.get('junior-aviso')===today() || $('#dlg').open) return; store.set('junior-aviso', today());
   dialog(`<div class="aviso"><img class="alogo" src="img/d-blanca.png" alt=""><p>Hoy</p>${e.map(s => `<h2>${esc(s.titulo)}${s.hora?` a las ${esc(s.hora)}`:''}</h2><p>${esc([s.lugar,gimnasio(s),s.nota].filter(Boolean).join('. '))}</p>`).join('')}<div class="row"><button class="btn white" data-a="close">Entendido</button></div></div>`,'red'); }
 
 /* ---------- Asistencia ---------- */
@@ -111,7 +92,7 @@ const MARK = {P:'Presente',T:'Atrasado',A:'Ausente',J:'Justificado',L:'Lesionado
 function ratio(ss, pid){ let y = 0, n = 0; for (const s of ss) { const m = S.asistencia[s.id]?.marcas; if (!m) continue; for (const k in m) if (m[k] && S.jugadores[k] && (!pid || k===pid)) { n++; if (m[k]==='P'||m[k]==='T') y++; } } return n ? Math.round(y/n*100) : null; }
 const pctOr = r => r==null ? '·' : r+'%';
 VIEWS.asistencia = () => {
-  const cur = App.ui.asMes || today().slice(0,7), v = App.ui.asV || 'lista', ps = players(), en = pre => sesiones().filter(s => s.fecha.startsWith(pre) && s.tipo!=='Otro'), ss = en(cur);
+  const cur = App.ui.asMes || today().slice(0,7), v = App.ui.asV || 'lista', ps = players(), en = pre => diasLista(sesiones()).filter(s => s.fecha.startsWith(pre)), ss = en(cur);
   const seg = `<div class="seg">${[['lista',ed('asistencia')?'Pasar lista':'Lista'],['mes','Mes'],['anio','Año']].map(([k,n]) => `<button class="${v===k?'on':''}" data-a="set" data-k="asV" data-v="${k}">${n}</button>`).join('')}</div>`;
   let body;
   if (!ps.length) body = empty('Primero agrega a los jugadores.', ed('plantel')?'<button class="btn" data-a="go" data-r="plantel">Ir al plantel</button>':'');
@@ -127,7 +108,7 @@ VIEWS.asistencia = () => {
 };
 A.mark = el => { const {ses,p,m} = el.dataset, c = S.asistencia[ses]?.marcas?.[p]; patch('asistencia', ses, {marcas:{[p]:c===m?null:m}}); render(); };
 A.todos = el => { const id = el.dataset.id, m = S.asistencia[id]?.marcas||{}, n = {}; players().forEach(p => { if (!m[p.id]) n[p.id] = S.disponibilidad[p.id]?.estado==='No disponible'?'L':'P'; }); patch('asistencia', id, {marcas:n}); render(); };
-A.csvAsis = () => { const c = App.ui.asMes||today().slice(0,7), ss = sesiones().filter(s => s.fecha.startsWith(c) && s.tipo!=='Otro'); saveFile(`asistencia-${c}.csv`, csv([['Jugador',...ss.map(s => s.fecha+(doble(ss,s)&&s.hora?' '+s.hora:'')),'% mes'],...players().map(p => [p.nombre,...ss.map(s => MARK[S.asistencia[s.id]?.marcas?.[p.id]]||''),ratio(ss,p.id)??''])])); };
+A.csvAsis = () => { const c = App.ui.asMes||today().slice(0,7), ss = diasLista(sesiones()).filter(s => s.fecha.startsWith(c)); saveFile(`asistencia-${c}.csv`, csv([['Jugador',...ss.map(s => s.fecha+(doble(ss,s)&&s.hora?' '+s.hora:'')),'% mes'],...players().map(p => [p.nombre,...ss.map(s => MARK[S.asistencia[s.id]?.marcas?.[p.id]]||''),ratio(ss,p.id)??''])])); };
 
 /* ---------- Plantel ---------- */
 VIEWS.plantel = () => { const ps = players(); const n = g => ps.filter(p => (p.grupo||'Citado')===g).length; return `<div class="head"><h1>Plantel</h1>${ed('plantel')?btnForm('jugador','Agregar jugador'):''}</div>${ps.length?`<p class="meta">${[[ps.length,'en la lista'],[ps.filter(p => p.posicion==='Portero').length,'porteros'],[n('Invitado'),'invitados'],[n('Extranjero'),'en el extranjero']].filter(x => x[0]).map(x => x.join(' ')).join(' · ')}</p><ul class="rows">${ps.map(p => `<li><button data-a="verJug" data-id="${esc(p.id)}"><span class="num">${esc(p.numero??'')}</span><span class="grow"><b>${esc(p.nombre)}</b><span class="meta">${esc([p.posicion,p.anio,p.club].filter(Boolean).join(' · '))}</span></span>${p.grupo&&p.grupo!=='Citado'?`<span class="tag">${esc(p.grupo)}</span>`:''}${ed('plantel')&&propuesta(p.id)?'<span class="tag red">Por revisar</span>':''}${secs().includes('lesionados')&&S.disponibilidad[p.id]?`<span class="tag red">${esc(S.disponibilidad[p.id].estado)}</span>`:''}</button></li>`).join('')}</ul>`:empty('La lista está vacía. Agrega jugadores de a uno o importa la planilla.')}${ed('plantel')?`<div class="row">${btnForm('importJug','Importar lista','ghost')}</div>`:''}`; };
