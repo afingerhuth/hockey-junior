@@ -39,7 +39,7 @@ const PERM = {
   jugador:{cuestionarios:'suyo',calendario:'ve',asistencia:'suyo',pizarra:'ve',videos:'ve',fisico:'ve',estado:'no',lesiones:'suyo',partidos:'ve',evaluaciones:'suyo',foro:'participa',plantel:'no',datos:'suyo',chat:'participa',chat_ct:'no'}};
 const opciones = (rol,m) => m==='estado' ? (rol==='jugador'?['no']:['no','ve']) : rol==='jugador' ? (m==='foro'||m==='chat'?['no','ve','participa']:['lesiones','datos','evaluaciones','asistencia','cuestionarios'].includes(m)?['no','suyo']:['plantel','chat_ct'].includes(m)?['no']:['no','ve']) : ['foro','chat','chat_ct'].includes(m) ? ['no','ve','participa','edita'] : ['no','ve','edita'];
 const RANGO = {no:0,ve:1,suyo:1,participa:2,edita:3};
-const nivelPropio = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : PERM[rol][m]; };
+const nivelPropio = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : m==='calendario' && App.srv?.calendario2 && (rol==='entrenador'||rol==='preparador') ? 'edita' : PERM[rol][m]; };      // calendario2: la base ya tiene la Parte 4
 const pisoDe = (rol,m) => rol==='preparador' && App.srv?.accesos ? nivelPropio('entrenador',m) : 'no';      // el preparador físico nunca tiene menos que el entrenador
 const nivelDe = (rol,m) => { const a = nivelPropio(rol,m), b = pisoDe(rol,m); return RANGO[b]>RANGO[a] ? b : a; };
 const rolYo = () => App.srv ? App.vista||App.srv.rol : App.staff ? 'admin' : 'jugador';
@@ -164,6 +164,7 @@ const VIEWS = {}, AFTER = {};
 let dirty = false;
 function go(r){ if (location.hash.slice(1)!==r) location.hash = r; else render(); }
 function refresh(){                       // llega un cambio de otro dispositivo
+  if (window.arrastrando) { dirty = true; return; }      // no se redibuja mientras se arrastra una actividad
   const a = document.activeElement;
   if (App.route==='editor' || (a && $('#view').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) { dirty = true; return; }
   started ? route() : render();         // route: si los permisos cambiaron, sale de una pantalla que ya no corresponde

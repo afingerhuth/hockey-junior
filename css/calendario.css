@@ -1,0 +1,33 @@
+/* Calendario */
+.calhead{display:grid;gap:10px}.calhead .nav{gap:6px}.calhead .acc{margin-left:auto;flex-wrap:nowrap}.calhead .grow{display:none}.calhead h1{flex:1 1 0}
+.pegar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--yel);color:#2b2000;border-radius:8px;padding:10px 12px;position:sticky;top:-20px;z-index:6}.pegar>span{display:grid;line-height:1.25;min-width:150px}
+.cal{touch-action:pan-y}.cal button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.dow{display:grid;grid-template-columns:repeat(7,1fr);background:var(--turf);color:#fff;font-weight:600;font-size:13px;text-align:center;padding:7px 0;border-radius:8px 8px 0 0}
+.sem{position:relative;border-bottom:1px solid var(--line)}
+.sem .dias{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dia{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:3px;border-left:1px solid var(--line)}.dia:last-child{border-right:1px solid var(--line)}
+.dia i{font:700 18px/1 var(--disp);font-style:normal;width:27px;height:27px;display:grid;place-items:center;border-radius:50%}
+.dia em{font-style:normal;font-size:11px;font-weight:700;color:var(--mut);line-height:1}
+.dia.off{background:var(--soft)}.dia.off i{color:var(--mut)}.dia.today i{background:var(--red);color:#fff}.dia.elegido{box-shadow:inset 0 0 0 2px var(--turf)}
+.dia.sel,.col.sel,.shead .sel{background:#ffc62955;outline:2px dashed #e0a800;outline-offset:-3px}.destino{background:#ffc62955!important;box-shadow:inset 0 0 0 2px #e0a800}
+.capa{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;pointer-events:none;align-content:start}
+.sem.mes .capa{grid-template-rows:31px;grid-auto-rows:18px;height:104px}
+.capa .ev{pointer-events:auto}.pegando .capa .ev{pointer-events:none}
+.ev{margin:0 2px;padding:0 4px;border-radius:4px;background:var(--c);color:#fff;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-align:left;cursor:pointer}
+.ev span{pointer-events:none;display:block;overflow:hidden;text-overflow:ellipsis;min-width:0}.ev.llevando{opacity:.4}
+.ev.izq{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}.ev.der{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
+.capa .ev.punto{background:none;color:var(--ink);display:flex;align-items:center;gap:3px;padding:0 1px}.capa .ev.punto::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.shead,.todo,.horas{display:grid;grid-template-columns:40px repeat(7,minmax(0,1fr))}
+.shead button{text-align:center;font-size:12px;color:var(--mut);min-height:44px;text-transform:capitalize}.shead b{display:block;font:700 19px/1.1 var(--disp);color:var(--ink)}.shead .today b{color:var(--redt)}
+.todo{border-block:1px solid var(--line)}.todo>span{font-size:10px;color:var(--mut);line-height:1.2;align-self:center}.todo .sem{grid-column:2/-1;border:0;min-height:44px}.todo .capa{grid-auto-rows:20px;padding:2px 0 8px}.todo .ev{line-height:20px}
+.horas{position:relative;margin-top:2px}.nums span{display:block;height:44px;font-size:11px;color:var(--mut);border-top:1px solid var(--line)}
+.col{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 44px);cursor:pointer}
+.col .ev{position:absolute;margin:0;white-space:normal;line-height:1.25;padding:2px 3px;border:1px solid var(--bg)}.col .ev b{display:block;pointer-events:none}.col .ev span{display:inline}
+.agenda .rows b{display:block}
+dialog h2 .punto{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--c);margin-right:9px}
+.acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:16px}
+.imp{margin:12px 0;max-height:52vh;overflow:auto}.imp li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0}.imp label{flex:1 1 230px}.imp label>span{display:grid;font-weight:400}.imp select{width:auto}
+.fields .check.half,.fields>.check{align-self:end}
+#deshacer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 24px);background:#0f2347;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:8px 8px 8px 16px;font-weight:600}#deshacer .btn{background:var(--yel);color:#2b2000;flex:none}
+@media(min-width:600px){.sem.mes .capa{grid-auto-rows:22px;height:132px}.capa .ev{font-size:13px;line-height:22px;padding:0 6px}.capa .ev.punto{padding:0 3px;gap:5px}.col .ev{font-size:12px}}
+@media(min-width:760px){#deshacer{bottom:24px}.pegar{top:-28px}}
