@@ -19,7 +19,7 @@ const NUBE = (() => {
     let t = await token(); if (!t && !libre) throw falla('sin_sesion','Entra de nuevo',401);
     try { return await pedir('/rest/v1/rpc/'+f,{p},t); } catch (e) { if (e.http!==401 || !t) throw e; t = await token(t); if (!t && !libre) throw falla('sin_sesion','Entra de nuevo',401); return pedir('/rest/v1/rpc/'+f,{p},t); }
   }
-  return {rpc, hay:() => !!leer(),
+  return {rpc, token, hay:() => !!leer(),
     entrar: async (email,password) => guardar(await pedir('/auth/v1/token?grant_type=password',{email,password})),
     crear: async (email,password) => { const j = await pedir('/auth/v1/signup',{email,password}); if (!j.access_token) throw falla('confirmar','Falta desactivar la confirmación por mail en Supabase'); return guardar(j); },
     clave: async (email,actual,nueva) => { const s = guardar(await pedir('/auth/v1/token?grant_type=password',{email,password:actual})); await pedir('/auth/v1/user',{password:nueva},s.a,'PUT'); },

@@ -3,7 +3,7 @@ if (!NUBE.hay()) location.replace('entrar.html'+location.hash);
 {
   const D = {}, subs = {}, revs = {}; let desde = 0, listo = false, pidiendo = null, otra = false, fallas = 0, yo = null;
   const congelar = o => { if (o && typeof o==='object') { Object.values(o).forEach(congelar); Object.freeze(o); } return o; };
-  const api = async (f,p) => { try { return await NUBE.rpc(f,p); } catch (e) { if (e.code==='sin_sesion' || e.message==='SIN_CUENTA') { if (e.message==='SIN_CUENTA') await NUBE.salir(); location.replace('entrar.html'); return new Promise(() => {}); } throw e; } };
+  const api = async (f,p) => { try { return await NUBE.rpc(f,p); } catch (e) { if (e.code==='sin_sesion' || e.message==='SIN_CUENTA') { if (e.message==='SIN_CUENTA') { await window.ARCH?.vaciar().catch(() => {}); await NUBE.salir(); } location.replace('entrar.html'); return new Promise(() => {}); } throw e; } };
   const uno = (c,i) => ({id:i, exists:!!D[c]?.[i], data:() => D[c]?.[i], metadata:{fromCache:false}});
   const todos = c => ({docs:Object.keys(D[c]||{}).map(i => uno(c,i)), metadata:{fromCache:false}});
   const avisar = c => (subs[c]||[]).forEach(f => f(todos(c)));
@@ -29,6 +29,6 @@ if (!NUBE.hay()) location.replace('entrar.html'+location.hash);
   const quien = () => yo ??= api('yo');
   window.claude = {
     use: async n => n==='db' ? db : n==='user' ? {canEdit:async () => (await quien()).rol!=='jugador', id:async () => (await quien()).id, can:async () => true} : null,
-    servidor: async () => { const y = await quien(); return {...y, api, pedir, enlace:t => new URL('entrar.html#i='+t, location.href).href, salir:async () => { await NUBE.salir(); location.replace('entrar.html'); }, clave:(a,n) => NUBE.clave(y.mail,a,n)}; }
+    servidor: async () => { const y = await quien(); return {...y, api, pedir, enlace:t => new URL('entrar.html#i='+t, location.href).href, salir:async () => { await window.ARCH?.vaciar().catch(() => {}); await NUBE.salir(); location.replace('entrar.html'); }, clave:(a,n) => NUBE.clave(y.mail,a,n)}; }
   };
 }
