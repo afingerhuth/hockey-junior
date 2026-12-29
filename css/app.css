@@ -148,3 +148,6 @@ dialog h2{margin:0 0 14px}dialog>.row,#frm>.row{margin-top:18px}dialog.red{backg
 .perm li{gap:12px;align-items:center}.perm select{width:auto;min-width:138px}
 .chips.vist{flex-wrap:wrap}
 .mks button.on:disabled{opacity:1}
+/* accesos */
+.acceso{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px}.rows li.acceso>button{flex:1 1 240px;width:auto}.acceso .envio{padding-bottom:8px}
+.usuarios{display:grid;gap:10px;margin-top:14px}
