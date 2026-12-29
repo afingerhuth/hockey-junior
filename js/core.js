@@ -38,7 +38,10 @@ const PERM = {
   kine:{cuestionarios:'edita',calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'edita',partidos:'no',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
   jugador:{cuestionarios:'suyo',calendario:'ve',asistencia:'suyo',pizarra:'ve',videos:'ve',fisico:'ve',estado:'no',lesiones:'suyo',partidos:'ve',evaluaciones:'suyo',foro:'participa',plantel:'no',datos:'suyo',chat:'participa',chat_ct:'no'}};
 const opciones = (rol,m) => m==='estado' ? (rol==='jugador'?['no']:['no','ve']) : rol==='jugador' ? (m==='foro'||m==='chat'?['no','ve','participa']:['lesiones','datos','evaluaciones','asistencia','cuestionarios'].includes(m)?['no','suyo']:['plantel','chat_ct'].includes(m)?['no']:['no','ve']) : ['foro','chat','chat_ct'].includes(m) ? ['no','ve','participa','edita'] : ['no','ve','edita'];
-const nivelDe = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : PERM[rol][m]; };
+const RANGO = {no:0,ve:1,suyo:1,participa:2,edita:3};
+const nivelPropio = (rol,m) => { if (rol==='admin') return m==='estado'?'ve':'edita'; const g = S.config.permisos?.[rol]?.[m]; return opciones(rol,m).includes(g) ? g : PERM[rol][m]; };
+const pisoDe = (rol,m) => rol==='preparador' && App.srv?.accesos ? nivelPropio('entrenador',m) : 'no';      // el preparador físico nunca tiene menos que el entrenador
+const nivelDe = (rol,m) => { const a = nivelPropio(rol,m), b = pisoDe(rol,m); return RANGO[b]>RANGO[a] ? b : a; };
 const rolYo = () => App.srv ? App.vista||App.srv.rol : App.staff ? 'admin' : 'jugador';
 const parte1 = () => window.JUNIOR_BASE>=3;       // la base ya tiene instalada la Parte 1
 const nivel = m => nivelDe(rolYo(), m), ve = m => nivel(m)!=='no', ed = m => nivel(m)==='edita', esAdmin = () => rolYo()==='admin';
