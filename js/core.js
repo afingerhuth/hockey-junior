@@ -29,10 +29,12 @@ const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catc
 /* ---------- Permisos por tipo de usuario ----------
    no: no aparece. ve: mira. participa: escribe lo propio en el foro. suyo: ve y completa solo lo suyo. edita: cambia todo.
    La base aplica estas mismas reglas (nube/permisos.sql); aquí solo se decide qué mostrar. */
-const ROLES = {admin:'Administrador',entrenador:'Entrenador',preparador:'Preparador físico',kine:'Kinesiólogo',jugador:'Jugador'};
+const ROLES = {admin:'Administrador',principal:'Entrenador principal',entrenador:'Entrenador',preparador:'Preparador físico',kine:'Kinesiólogo',jugador:'Jugador'};
+const tipos = () => Object.entries(ROLES).filter(([k]) => k!=='principal' || App.srv?.principal);      // el entrenador principal se ofrece solo si la base ya lo tiene
 const NIVEL = {no:'No ve',ve:'Ve',participa:'Participa',suyo:'Solo lo suyo',edita:'Edita'};
 const MODS = {calendario:'Calendario',asistencia:'Asistencia',pizarra:'Pizarra',videos:'Videos',fisico:'Sesiones físicas',estado:'Lesiones: estado y vuelta',lesiones:'Lesiones: detalle médico',partidos:'Partidos y botonera',evaluaciones:'Evaluaciones físicas',cuestionarios:'Cuestionarios',foro:'Foro',chat:'Chat del equipo',chat_ct:'Chat del cuerpo técnico',plantel:'Plantel',datos:'Datos personales'};
 const PERM = {
+  principal:{cuestionarios:'edita',calendario:'edita',asistencia:'edita',pizarra:'edita',videos:'edita',fisico:'edita',estado:'ve',lesiones:'ve',partidos:'edita',evaluaciones:'edita',foro:'participa',plantel:'edita',datos:'no',chat:'participa',chat_ct:'participa'},
   entrenador:{cuestionarios:'no',calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
   preparador:{cuestionarios:'edita',calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'edita',estado:'ve',lesiones:'ve',partidos:'ve',evaluaciones:'edita',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
   kine:{cuestionarios:'edita',calendario:'ve',asistencia:'ve',pizarra:'ve',videos:'ve',fisico:'ve',estado:'ve',lesiones:'edita',partidos:'no',evaluaciones:'ve',foro:'participa',plantel:'ve',datos:'no',chat:'participa',chat_ct:'participa'},
