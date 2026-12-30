@@ -139,7 +139,7 @@ A.calEv = (el,e) => {
 function verAct(id){
   const s = S.sesiones[id]; if (!s) return; CAL.ultimo = id;
   const dias = ed('asistencia') ? diasLista([{id,...s}]) : [], dl = dias.find(x => x.fecha===CAL.dia) || dias.find(x => x.fecha===today()) || dias[0];
-  dialog(`<h2><i class="punto ${color(s)}"></i>${esc(s.titulo)}</h2><p>${esc(cap(rangoF(s)))}${s.hora?', '+esc(horario(s)):' · todo el día'}</p>${[s.lugar, gimnasio(s), s.nota].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}<p class="meta">${esc(s.tipo)}${conLista(s)?dias.length>1?` · se pasa lista cada día`:'':' · sin lista de asistencia'}</p>
+  dialog(`<h2><i class="punto ${color(s)}"></i>${esc(s.titulo)}</h2><p>${esc(cap(rangoF(s)))}${s.hora?', '+esc(horario(s)):' · todo el día'}</p>${[s.lugar, gimnasio(s), s.nota].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}<p class="meta">${esc(s.tipo)}${soloArq(s)?' · solo arqueros':''}${conLista(s)?dias.length>1?` · se pasa lista cada día`:'':' · sin lista de asistencia'}</p>
     <div class="acciones">${dl?`<button class="btn" data-a="irLista" data-id="${esc(dl.id)}">Pasar lista${dias.length>1?', '+fShort(dl.fecha):''}</button>`:''}${ed('calendario')?`<button class="btn ghost" data-a="form" data-k="sesion" data-id="${esc(id)}">Editar</button><button class="btn ghost" data-a="calCopiar" data-id="${esc(id)}">Copiar</button><button class="btn ghost" data-a="calDuplicar" data-id="${esc(id)}">Duplicar</button>`:''}</div><div class="row end"><button class="btn ghost" data-a="close">Cerrar</button></div>`);
 }
 A.irLista = el => { closeDialog(); A.lista(el); };
@@ -148,8 +148,8 @@ A.dia = el => { CAL.dia = App.ui.calF = el.dataset.f; const hay = sesiones().fil
 
 /* ---------- Crear y editar ---------- */
 FORMS.sesion = id => { const s = S.sesiones[id]; return {title:s?'Editar actividad':'Nueva actividad',
-  fields:[{k:'titulo',label:'Nombre',req:1},{k:'tipo',label:'Tipo',type:'select',opts:TIPOS,half:1},{k:'todo',label:'Todo el día',type:'check',half:1},{k:'fecha',label:'Fecha',type:'date',req:1,half:1},{k:'hasta',label:'Termina el, si dura varios días',type:'date',half:1},{k:'hora',label:'Empieza',type:'time',half:1},{k:'fin',label:'Termina',type:'time',half:1},{k:'lugar',label:'Lugar',half:1},{k:'gym',label:'Gimnasio',ph:'17:00 a 18:00',half:1},{k:'nota',label:'Indicaciones para los jugadores',type:'textarea'}],
-  values:s?{...s, todo:!s.hora}:{titulo:'Entrenamiento',tipo:'Entrenamiento',fecha:today(),hasta:'',hora:'19:30',todo:false},
+  fields:[{k:'titulo',label:'Nombre',req:1},{k:'tipo',label:'Tipo',type:'select',opts:TIPOS,half:1},{k:'todo',label:'Todo el día',type:'check',half:1},{k:'fecha',label:'Fecha',type:'date',req:1,half:1},{k:'hasta',label:'Termina el, si dura varios días',type:'date',half:1},{k:'hora',label:'Empieza',type:'time',half:1},{k:'fin',label:'Termina',type:'time',half:1},{k:'lugar',label:'Lugar',half:1},{k:'gym',label:'Gimnasio',ph:'17:00 a 18:00',half:1},{k:'para',label:'Para quién es la lista',type:'select',opts:[['todos','Todo el plantel'],['arqueros','Solo arqueros']]},{k:'nota',label:'Indicaciones para los jugadores',type:'textarea'}],
+  values:s?{...s, todo:!s.hora, para:soloArq(s)?'arqueros':'todos'}:{titulo:'Entrenamiento',tipo:'Entrenamiento',fecha:today(),hasta:'',hora:'19:30',todo:false},
   save:v => {
     if (v.hasta && v.hasta<v.fecha) { toast('La fecha de término es anterior a la de inicio'); return false; }
     if (v.todo) v.hora = v.fin = ''; delete v.todo; if (v.hasta===v.fecha) v.hasta = '';
@@ -164,12 +164,13 @@ function ajustarForm(){ const t = $('#f-todo'); if (form?.kind!=='sesion' || !t)
 document.addEventListener('change', e => {
   if (form?.kind!=='sesion') return;
   if (e.target.id==='f-tipo') { const n = $('#f-titulo'); if (!n.value || TIPOS.includes(n.value)) n.value = e.target.value; if (!form.id && ['Torneo','Concentración','Viaje'].includes(e.target.value)) $('#f-todo').checked = true; }
+  if (e.target.id==='f-titulo' && nombreArq(e.target.value)) $('#f-para').value = 'arqueros';
   ajustarForm();
 });
 new MutationObserver(ajustarForm).observe($('#dlg'), {childList:true});
 
 /* ---------- Importar ---------- */
-const COLUMNAS = ['ID','Nombre','Tipo','Fecha','Termina','Hora','Fin','Lugar','Gimnasio','Indicaciones'], CAMPOS_AC = [null,'titulo','tipo','fecha','hasta','hora','fin','lugar','gym','nota'];
+const COLUMNAS = ['ID','Nombre','Tipo','Fecha','Termina','Hora','Fin','Lugar','Gimnasio','Indicaciones','Para'], CAMPOS_AC = [null,'titulo','tipo','fecha','hasta','hora','fin','lugar','gym','nota','para'];
 const tipoDe = t => { const n = norm(t); return /partido|amistoso/.test(n)?'Partido':/viaje|vuelo|traslado/.test(n)?'Viaje':/torneo|copa|sudamericano|panamericano|mundial|campeonato/.test(n)?'Torneo':/concentrac/.test(n)?'Concentración':/reunion|charla/.test(n)?'Reunión':/entren/.test(n)?'Entrenamiento':/fisic|gimnasio/.test(n)?'Físico':/test|evalua/.test(n)?'Evaluación':''; };
 // CSV con comillas, como el que exporta la app o Excel.
 function leerCSV(t){
@@ -185,7 +186,7 @@ function deColumnas(rows){
   const h = rows[0]?.map(norm) || [], en = COLUMNAS.map(c => h.indexOf(norm(c))); if (en[1]<0 || en[3]<0 || en[0]<0) return [];
   return rows.slice(1).map(r => { const x = {}; CAMPOS_AC.forEach((k,i) => { if (k && en[i]>=0) x[k] = String(r[en[i]]??'').trim().replace(/^'(?=[=+\-@])/,''); }); x.uid = String(r[en[0]]??'').trim();
     x.fecha = parseDate(x.fecha); x.hasta = x.hasta ? parseDate(x.hasta)||'' : ''; for (const k of ['hora','fin']) { const m = (x[k]||'').match(/^(\d{1,2}):(\d\d)/); x[k] = m ? pad(+m[1])+':'+m[2] : ''; }
-    if (!TIPOS.includes(x.tipo)) delete x.tipo; return x; }).filter(x => x.fecha && x.titulo);
+    if (!TIPOS.includes(x.tipo)) delete x.tipo; const q = norm(x.para); if (/arquer|porter/.test(q)) x.para = 'arqueros'; else if (/^tod/.test(q)) x.para = 'todos'; else delete x.para; return x; }).filter(x => x.fecha && x.titulo);
 }
 // Filas sueltas: fecha, hora, lugar y nombre.
 function deFilas(rows){
@@ -212,7 +213,7 @@ function comparar(evs){
     const y = ss.find(s => libre(s) && (propio ? s.id===propio : u && s.uid===u)) || ss.find(s => libre(s) && mismo(s) && (mensual || norm(s.titulo)===norm(d.titulo)));
     if (mensual && y) { delete d.titulo; delete d.tipo; }       // la planilla mensual no cambia el nombre que ya tiene
     if (y) tomadas.add(y.id);
-    const cambia = y && Object.keys(d).some(k => (y[k]||'')!==(d[k]||''));
+    const cambia = y && Object.keys(d).some(k => k==='para' ? soloArq(y)!==soloArq({...y,...d}) : (y[k]||'')!==(d[k]||''));
     const nuevo = {...(y||{}), ...d}; delete nuevo.id; nuevo.titulo ||= 'Entrenamiento'; nuevo.tipo ||= tipoDe(nuevo.titulo)||'Otro'; if (u && !propio) nuevo.uid = u;
     for (const k of ['hasta','uid']) if (!nuevo[k]) delete nuevo[k];
     return {id:y?.id || propio || null, antes:y && S.sesiones[y.id], d:nuevo, estado:y ? cambia?'cambia':'igual' : 'nueva', aviso, va:(!y || cambia) && finDe(nuevo)>=addDays(today(),-31)};
@@ -247,7 +248,7 @@ FORMS.importCal = () => ({title:'Importar calendario', ok:'Revisar', fields:[{ty
 
 /* ---------- Exportar ---------- */
 const paraIcs = s => ({...s, uid:s.uid || s.id+'@hockey-junior', desc:[gimnasio(s), s.gym&&s.hora&&`Cancha de ${horario(s)}`, s.nota].filter(Boolean).join('. ')});
-const filasExport = ss => [COLUMNAS, ...ss.map(s => [s.uid||s.id+'@hockey-junior', s.titulo, s.tipo, s.fecha, s.hasta||'', s.hora||'', s.fin||'', s.lugar||'', s.gym||'', s.nota||''])];
+const filasExport = ss => [COLUMNAS, ...ss.map(s => [s.uid||s.id+'@hockey-junior', s.titulo, s.tipo, s.fecha, s.hasta||'', s.hora||'', s.fin||'', s.lugar||'', s.gym||'', s.nota||'', soloArq(s)?'Arqueros':'Todos'])];
 FORMS.exportar = () => ({title:'Exportar calendario', ok:'Exportar', fields:[{k:'desde',label:'Desde',type:'date',req:1,half:1},{k:'hasta',label:'Hasta',type:'date',req:1,half:1},{k:'formato',label:'Formato',type:'select',opts:[['ics','Calendario (.ics), para el teléfono o el computador'],['xlsx','Excel'],['csv','CSV']]}], values:{desde:today(), hasta:addDays(today(),365), formato:'ics'},
   save:async v => {
     const ss = sesiones().filter(s => finDe(s)>=v.desde && s.fecha<=v.hasta); if (!ss.length) { toast('No hay actividades en esas fechas'); return false; }
