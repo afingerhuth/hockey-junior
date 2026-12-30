@@ -8,7 +8,7 @@ const CHAT = window.CHAT = { hay:false, salas:[], sala:'', m:new Map(), rev:0, m
   CHAT.nuevos = () => mias().reduce((a,s) => a+s.nuevos, 0);
   const globo = () => { const b = $('#nav [data-r=chat] em'); if (b) { const n = CHAT.nuevos(); b.textContent = n>99?'99+':n||''; } document.querySelectorAll('[data-sala] em').forEach(e => { const n = CHAT.salas.find(s => s.id===e.parentElement.dataset.sala)?.nuevos; e.textContent = n||''; }); };
   const estado = async () => { let r; try { r = await App.srv.api('chat_estado'); } catch (e) { if (e.http===404 || e.cual==='42883') CHAT.falta = true; return; }
-    const antes = CHAT.hay; CHAT.hay = true; CHAT.salas = r.salas; const nueva = !ARCH.url && r.archivos; ARCH.estado(r); if (!antes || nueva && App.route==='chat') refresh(); globo(); };
+    const antes = CHAT.hay, social = CHAT.social; CHAT.hay = true; CHAT.salas = r.salas; CHAT.social = !!r.reacciones; const nueva = !ARCH.url && r.archivos; ARCH.estado(r); if (!antes || nueva && App.route==='chat') refresh(); else if (social!==CHAT.social) pintar(); globo(); };
 
   VIEWS.chat = () => { const ss = mias(); if (!ss.some(s => s.id===CHAT.sala)) abrir(ss[0]?.id||''); const s = ss.find(x => x.id===CHAT.sala); if (!s) return '<h1>Chat</h1><p class="empty">No tienes chats.</p>';
     const puede = ['participa','edita'].includes(nivel(SALAS[s.id][2]));
@@ -19,11 +19,24 @@ const CHAT = window.CHAT = { hay:false, salas:[], sala:'', m:new Map(), rev:0, m
   A.sala = el => { if (el.dataset.sala===CHAT.sala) return; abrir(el.dataset.sala); App.ui.chTxt = ''; render(); };
   const alto = () => { const t = $('#chtx'); if (t) { t.style.height = 'auto'; t.style.height = Math.min(130,t.scrollHeight+2)+'px'; } };
 
+  /* ---------- Reacciones y "Visto por" ---------- */
+  const EMOJIS = ['👍','❤️','😂','😮','🙏','✅'], social = () => CHAT.social && !App.vista;     // solo si la base ya tiene la Parte 5
+  const fichas = m => !m.borrado && m.reacciones?.length ? `<div class="chr">${m.reacciones.map(r => `<button class="${r.yo?'on':''}" data-a="chQuien" data-id="${m.id}" aria-label="${r.e} ${r.n}: ver quiénes">${r.e} ${r.n}</button>`).join('')}</div>` : '';
+  const opciones = (m,borra) => `<div class="chop">${social()?`<div class="chemo">${EMOJIS.map(e => { const mia = m.reacciones?.some(r => r.e===e && r.yo); return `<button class="${mia?'on':''}" aria-pressed="${!!mia}" data-a="chReac" data-id="${m.id}" data-e="${e}" aria-label="Reaccionar ${e}">${e}</button>`; }).join('')}</div>${m.yo||rolYo()!=='jugador'?`<button class="link" data-a="chVistos" data-id="${m.id}">Visto por</button>`:''}`:''}${m.yo||borra?`<button class="link" data-a="chBorrar" data-id="${m.id}">Eliminar mensaje</button>`:''}</div>`;
+  A.chReac = async el => { const m = CHAT.m.get(+el.dataset.id); if (!m) return; const mia = m.reacciones?.some(r => r.e===el.dataset.e && r.yo);
+    try { const r = await App.srv.api('chat_reaccionar',{id:m.id, emoji:mia?'':el.dataset.e}); const n = CHAT.m.get(m.id); if (n) n.reacciones = r.reacciones; CHAT.sel = 0; pintar(); } catch (x) { toast(x.message); } };
+  const gente = (t,l) => l.length ? `<h3>${t} (${l.length})</h3><ul class="chnom">${l.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+  const hoja = (t,cuerpo) => dialog(`<h2>${t}</h2>${cuerpo}<div class="row end"><button class="btn ghost" data-a="close">Cerrar</button></div>`);
+  A.chQuien = el => { const m = CHAT.m.get(+el.dataset.id); if (m?.reacciones) hoja('Reacciones', m.reacciones.map(r => gente(r.e,r.quien)).join('')); };
+  A.chVistos = async el => { try { const r = await App.srv.api('chat_vistos',{id:+el.dataset.id});
+      hoja('Visto por', (gente('Lo vieron',r.vieron) || '<p class="meta">Todavía nadie lo ha visto.</p>') + gente('No lo han visto',r.faltan) + gente('Aún no entran a la app',r.sinEntrar) + '<p class="hint">Visto quiere decir que abrieron el chat con este mensaje.</p>'); }
+    catch (x) { toast(x.message); } };
+
   function pintar(abajo){
     const c = $('#msgs'); if (!c) return; const fin = abajo || c.scrollHeight-c.scrollTop-c.clientHeight<90, alturaAntes = c.scrollHeight, y = c.scrollTop;
     const l = [...CHAT.m.values()].sort((a,b) => a.id-b.id), borra = ed(SALAS[CHAT.sala][2]) && !App.vista; let dia = '', prev = null;
     c.innerHTML = !CHAT.cargado ? '<p class="meta chv">Cargando…</p>' : (CHAT.mas?'<button class="btn ghost" data-a="chMas">Ver anteriores</button>':'') + (l.length ? l.map(m => { const f = iso(new Date(m.creado)), nd = f!==dia, junto = !nd && prev && prev.autor===m.autor && prev.yo===m.yo && m.creado-prev.creado<3e5; dia = f; prev = m;
-      return `${nd?`<p class="chd"><span>${f===today()?'Hoy':f===addDays(today(),-1)?'Ayer':cap(fLong(f))}</span></p>`:''}<div class="ch ${m.yo?'yo':''} ${junto?'junto':''}" ${!m.borrado&&(m.yo||borra)?`data-a="chSel" data-id="${m.id}"`:''}>${m.yo||junto?'':`<b>${esc(m.autor)}${m.rol&&m.rol!=='jugador'?`<i>${ROLES[m.rol]}</i>`:''}</b>`}${m.archivo?archivo(m):''}<p class="${m.archivo&&!m.texto?'solo':''}">${m.borrado?'<span class="bor">Mensaje eliminado</span>':texto(m.texto)}<time>${hora(m.creado)}</time></p>${CHAT.sel===m.id&&!m.borrado?`<button class="link" data-a="chBorrar" data-id="${m.id}">Eliminar mensaje</button>`:''}</div>`; }).join('') : '<p class="meta chv">Aún no hay mensajes. Escribe el primero.</p>');
+      return `${nd?`<p class="chd"><span>${f===today()?'Hoy':f===addDays(today(),-1)?'Ayer':cap(fLong(f))}</span></p>`:''}<div class="ch ${m.yo?'yo':''} ${junto?'junto':''}" ${!m.borrado&&(m.yo||borra||social())?`data-a="chSel" data-id="${m.id}"`:''}>${m.yo||junto?'':`<b>${esc(m.autor)}${m.rol&&m.rol!=='jugador'?`<i>${ROLES[m.rol]}</i>`:''}</b>`}${m.archivo?archivo(m):''}<p class="${m.archivo&&!m.texto?'solo':''}">${m.borrado?'<span class="bor">Mensaje eliminado</span>':texto(m.texto)}<time>${hora(m.creado)}</time></p>${fichas(m)}${CHAT.sel===m.id&&!m.borrado?opciones(m,borra):''}</div>`; }).join('') : '<p class="meta chv">Aún no hay mensajes. Escribe el primero.</p>');
     c.scrollTop = fin ? c.scrollHeight : abajo===false ? y+c.scrollHeight-alturaAntes : y;
   }
   let ocupado = false;
@@ -40,7 +53,7 @@ const CHAT = window.CHAT = { hay:false, salas:[], sala:'', m:new Map(), rev:0, m
     finally { ocupado = false; if (sala!==CHAT.sala && enChat()) traer(); }
   }
   A.chMas = () => traer(Math.min(...CHAT.m.keys()));
-  A.chSel = (el,e) => { if (e.target.closest('a')) return; CHAT.sel = CHAT.sel===+el.dataset.id?0:+el.dataset.id; pintar(); };
+  A.chSel = (el,e) => { if (e.target.closest('a')) return; CHAT.sel = CHAT.sel===+el.dataset.id?0:+el.dataset.id; pintar(); $('#msgs .chop')?.scrollIntoView({block:'nearest'}); };
   A.chBorrar = async el => { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = '¿Seguro? Eliminar'; return; } try { const r = await App.srv.api('chat_borrar',{id:+el.dataset.id}); if (r.archivo) ARCH.quitar(r.archivo).catch(() => {}); CHAT.sel = 0; if ($('#dlg').open) closeDialog(); await traer(); } catch (x) { toast(x.message); } };
   let clave = '', enviando = false;
   A.chEnviar = async f => { const t = $('#chtx'), v = t.value.trim(); if (!v || enviando) return; if (App.vista) return toast('Vista previa: no se envió nada'); enviando = true; f.classList.add('env');
