@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self' blob:; connect-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prueba de audio</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prueba audio">
+<link rel="manifest" href="prueba-audio.webmanifest">
+<link rel="apple-touch-icon" href="img/icono-180.png">
+<style>
+body{font:17px/1.45 -apple-system,system-ui,sans-serif;margin:0;padding:calc(16px + env(safe-area-inset-top)) 16px 40px;max-width:600px;margin-inline:auto;color:#10204a;background:#fff}
+button,.boton{display:block;width:100%;box-sizing:border-box;font:600 18px inherit;font-family:inherit;padding:14px;margin:8px 0;border:0;border-radius:10px;background:#e8ecf6;color:#10204a;text-align:center}
+button.rojo{background:#d90d18;color:#fff}button:disabled{opacity:.4}
+#res{padding:14px;border-radius:10px;background:#eef;font-weight:700;text-align:center}
+#res.bien{background:#157a4a;color:#fff}#res.mal{background:#d90d18;color:#fff}
+audio{width:100%}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#f4f5f8;padding:10px;border-radius:8px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:24px 0 4px}
+</style>
+</head>
+<body>
+<h1>Prueba de audio</h1>
+<p id="modo"></p>
+<button id="grabar" class="rojo">Grabar</button>
+<p id="res" role="status">Toca Grabar, di "uno, dos, tres" y toca Detener.</p>
+<audio id="oir" controls hidden></audio>
+<button id="pantalla">Cambiar de pantalla (y graba otra vez)</button>
+<h2>Entre aparatos</h2>
+<button id="compartir" disabled>Compartir esta grabación</button>
+<label class="boton">Abrir un audio de otro aparato<input id="abrir" type="file" accept="audio/*,.webm,.mp4,.m4a" hidden></label>
+<button id="tono1">Sonido de Android 1 (webm)</button>
+<button id="tono2">Sonido de Android 2 (mp4)</button>
+<h2>Resultado</h2>
+<button id="copiar">Copiar resultado</button>
+<button id="borrar">Borrar resultado</button>
+<pre id="log"></pre>
+<script src="js/prueba-audio.js"></script>
+</body>
+</html>
