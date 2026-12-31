@@ -1,13 +1,19 @@
 // Cuestionarios: el cuerpo técnico autorizado arma las preguntas y ve los resultados; el jugador contesta y ve solo lo suyo.
 // cuestionarios/<id>: {titulo, activo, preguntas:[{id,t,q,max,min0,max0,ops}], viejas:[], cuando:{t,dias,desde,hasta,fechas}, para:{t,v}}. Las respuestas van en una tabla aparte y se piden solo al mirarlas.
-const QT = {escala:'Escala', sino:'Sí o no', opcion:'Alternativas', texto:'Texto'}, POS = ['Portero','Defensa','Volante','Delantero'];
+const QT = {escala:'Escala', sino:'Sí o no', opcion:'Alternativas', texto:'Texto'};
+// Un cuestionario dirigido a "Defensa" (los de antes) es para laterales y centrales. "Defensa" se conserva para quienes aún no tienen elegido cuál de los dos.
+const conZaga = v => (v||[]).includes('Defensa') ? [...new Set([...v,...ZAGA])] : v||[];
+const zagaJunta = v => ZAGA.every(z => v.includes(z)) ? [...new Set([...v,'Defensa'])] : v.filter(x => x!=='Defensa');
+// La base compara el puesto exacto, así que los de antes se completan una vez, desde la cuenta de quien edita cuestionarios.
+{ const vistos = new Set(); setInterval(() => { if (!started || document.hidden || App.vista || !App.staff || !ed('cuestionarios')) return;
+  for (const q of list('cuestionarios')) { const v = q.para?.t==='posicion' && conZaga(q.para.v); if (!v || v.length===(q.para.v||[]).length || vistos.has(q.id+v)) continue; vistos.add(q.id+v); patch('cuestionarios',q.id,{para:{...q.para,v}}); } }, 2000); }
 const qid = () => 'q'+uid();
 const plantillaCuest = () => ({titulo:'Cómo estás hoy', activo:true, preguntas:[
   ['¿Cómo dormiste?','Muy mal','Muy bien'],['¿Qué tan cansado estás?','Nada','Muchísimo'],['¿Tienes dolor?','Nada','Mucho'],['¿Cómo está tu ánimo?','Muy bajo','Muy bueno']].map(([q,a,b]) => ({id:qid(),t:'escala',q,max:5,min0:a,max0:b})), cuando:{t:'semana',dias:[1,2,3,4,5],desde:today(),hasta:''}, para:{t:'todos',v:[]}});
-const toca = (d,pid) => d.para?.t==='todos' || (d.para?.t==='posicion' ? (d.para.v||[]).includes(S.jugadores[pid]?.posicion||'-') : (d.para?.v||[]).includes(pid));
+const toca = (d,pid) => d.para?.t==='todos' || (d.para?.t==='posicion' ? conZaga(d.para.v).includes(S.jugadores[pid]?.posicion||'-') : (d.para?.v||[]).includes(pid));
 const esDia = (d,f) => d.cuando?.t==='fechas' ? (d.cuando.fechas||[]).includes(f) : (d.cuando?.dias||[]).includes(day(f).getDay()) && f>=(d.cuando.desde||'') && (!d.cuando.hasta || f<=d.cuando.hasta);
 const txtCuando = d => d.cuando?.t==='fechas' ? ((d.cuando.fechas||[]).length===1 ? cap(fLong(d.cuando.fechas[0])) : `${(d.cuando.fechas||[]).length} fechas`) : (d.cuando?.dias||[]).length===7 ? 'Todos los días' : cap([1,2,3,4,5,6,0].filter(n => (d.cuando?.dias||[]).includes(n)).map(n => DIA[n]).join(', '));
-const txtPara = d => d.para?.t==='todos' ? 'Todo el equipo' : d.para?.t==='posicion' ? d.para.v.join(', ') : (d.para?.v||[]).length===1 ? '1 jugador' : `${(d.para?.v||[]).length} jugadores`;
+const txtPara = d => d.para?.t==='todos' ? 'Todo el equipo' : d.para?.t==='posicion' ? PUESTOS.filter(([k]) => conZaga(d.para.v).includes(k)).map(([,n]) => n).join(', ') : (d.para?.v||[]).length===1 ? '1 jugador' : `${(d.para?.v||[]).length} jugadores`;
 const verResp = (q,v) => v==null || v==='' ? '·' : q.t==='sino' ? (v?'Sí':'No') : String(v);
 const cuests = () => list('cuestionarios').sort((a,b) => (b.creado||0)-(a.creado||0));
 
@@ -86,7 +92,7 @@ const abrirCq = (id,d) => { CQ = {id,d}; closeDialog(); render(); $('#view').scr
 A.cqNuevo = () => dialog('<h2>Nuevo cuestionario</h2><div class="pick"><button data-a="cqPlantilla"><b>Cómo estás hoy</b><span>Sueño, cansancio, dolor y ánimo. Puedes cambiar todo.</span></button><button data-a="cqBlanco"><b>En blanco</b><span>Escribe tus propias preguntas.</span></button></div><div class="row end"><button class="btn ghost" data-a="close">Cancelar</button></div>');
 A.cqPlantilla = () => abrirCq(null, plantillaCuest());
 A.cqBlanco = () => abrirCq(null, {...plantillaCuest(), titulo:'', preguntas:[{id:qid(),t:'escala',q:'',max:5,min0:'',max0:''}]});
-A.cqEditar = el => abrirCq(el.dataset.id, clone(S.cuestionarios[el.dataset.id]));
+A.cqEditar = el => { const d = clone(S.cuestionarios[el.dataset.id]); if (d.para?.t==='posicion') d.para.v = conZaga(d.para.v); abrirCq(el.dataset.id, d); };
 A.cqCancelar = () => { CQ = null; render(); };
 const inp = (k,v,l,mas='') => `<div class="field ${mas.includes('half')?'half':''}"><label for="e-${k}">${l}</label><input id="e-${k}" data-e="${k}" value="${esc(v)}" ${mas.replace('half','')}></div>`;
 const segE = (k,ops,v) => `<div class="seg">${ops.map(([a,n]) => `<button type="button" class="${v===a?'on':''}" aria-pressed="${v===a}" data-a="cqSet" data-e="${k}" data-v="${a}">${n}</button>`).join('')}</div>`;
@@ -103,7 +109,7 @@ function editor(){
   ${c.t==='semana'?`<div class="days">${[1,2,3,4,5,6,0].map(x => `<label><input type="checkbox" data-el="cuando.dias" data-n="1" value="${x}" ${(c.dias||[]).includes(x)?'checked':''}><span>${DIA[x].slice(0,3)}</span></label>`).join('')}</div><div class="fields">${inp('cuando.desde',c.desde||'','Desde','type="date" half')}${inp('cuando.hasta',c.hasta||'','Hasta (opcional)','type="date" half')}</div>`
   :`<div class="row"><input type="date" id="cqfecha" aria-label="Fecha"><button type="button" class="btn ghost" data-a="cqFecha">Agregar fecha</button></div><div class="chips envuelve">${(c.fechas||[]).map(f => `<button type="button" class="chip" data-a="cqSinFecha" data-f="${f}" aria-label="Quitar ${fLong(f)}">${fShort(f)} ✕</button>`).join('')}</div>`}
   <p class="hint">Se contesta solo ese día, hasta las 24:00 de Chile.</p>
-  <h2>A quién</h2>${segE('para.t',[['todos','Todos'],['posicion','Posición'],['jugadores','Jugadores']],d.para.t)}${d.para.t==='posicion'?marcas('para.v',POS.map(x => [x,x]),d.para.v):d.para.t==='jugadores'?marcas('para.v',players().map(p => [p.id,p.nombre]),d.para.v):''}
+  <h2>A quién</h2>${segE('para.t',[['todos','Todos'],['posicion','Posición'],['jugadores','Jugadores']],d.para.t)}${d.para.t==='posicion'?marcas('para.v',PUESTOS,d.para.v)+(players().some(p => p.posicion==='Defensa')?'<p class="hint">En Plantel hay jugadores que siguen como Defensa. A ellos les llega solo si marcas Lateral y Central.</p>':''):d.para.t==='jugadores'?marcas('para.v',players().map(p => [p.id,p.nombre]),d.para.v):''}
   <label class="check"><input type="checkbox" id="cqact" ${d.activo?'checked':''}> <span>Activo. Desmárcalo para pausarlo sin perder nada.</span></label></div>
   <div class="row">${CQ.id?'<button class="btn ghost danger" data-a="cqBorrar">Eliminar</button>':''}<span class="grow"></span><button class="btn ghost" data-a="cqCancelar">Cancelar</button><button class="btn" data-a="cqGuardar">Guardar</button></div>`;
 }
@@ -123,7 +129,7 @@ A.cqSinFecha = el => { CQ.d.cuando.fechas = CQ.d.cuando.fechas.filter(f => f!==e
 A.cqGuardar = () => {
   const d = clone(CQ.d), c = d.cuando, no = t => toast(t); d.titulo = d.titulo.trim(); d.preguntas.forEach(q => q.q = q.q.trim());
   if (!d.titulo) return no('Escribe el nombre'); if (d.preguntas.some(q => !q.q)) return no('Hay una pregunta vacía'); if (d.preguntas.some(q => q.t==='opcion' && (q.ops||[]).length<2)) return no('Escribe al menos dos alternativas');
-  if (c.t==='semana' ? !c.dias.length : !c.fechas.length) return no(c.t==='semana'?'Elige al menos un día':'Agrega al menos una fecha'); if (c.t==='semana' && c.hasta && c.hasta<c.desde) return no('Revisa las fechas'); if (d.para.t!=='todos' && !d.para.v.length) return no('Elige a quién va');
+  if (c.t==='semana' ? !c.dias.length : !c.fechas.length) return no(c.t==='semana'?'Elige al menos un día':'Agrega al menos una fecha'); if (c.t==='semana' && c.hasta && c.hasta<c.desde) return no('Revisa las fechas'); if (d.para.t!=='todos' && !d.para.v.length) return no('Elige a quién va'); if (d.para.t==='posicion') d.para.v = zagaJunta(d.para.v);
   const limpia = ({id,t,q,max,min0,max0,ops}) => t==='escala'?{id,t,q,max:max===10?10:5,min0:min0||'',max0:max0||''}:t==='opcion'?{id,t,q,ops}:{id,t,q};
   d.preguntas = d.preguntas.map(limpia);
   // Una pregunta que cambió de sentido recibe un id nuevo, para no mezclar respuestas distintas.
