@@ -43,7 +43,11 @@ function inicioJugador(){
 }
 
 /* ---------- Mi perfil ---------- */
-FORMS.perfil = () => { const id = me(), p = S.jugadores[id]||{}, x = miPerfil(); return {title:'Mis datos', fields:[{k:'numero',label:'Número de camiseta',type:'number',min:1,half:1},{k:'posicion',label:'Posición',type:'select',opts:[['','Sin definir'],'Portero','Defensa','Volante','Delantero'],half:1},...(ve('datos')?CAMPOS:[])], values:{numero:p.numero,posicion:p.posicion,...x},
+// La base acepta que un jugador proponga Lateral o Central solo con el SQL de los puestos. Sin él propone "Defensa" y el cuerpo técnico elige.
+const cinco = () => !App.srv || !!S.config.puestos?.cinco;
+const miPos = (x,p) => x.posicion==='Defensa' && ZAGA.includes(p.posicion) ? p.posicion : x.posicion||p.posicion||'';
+const optsMias = v => cinco() ? optsPos(v) : [['','Sin definir'],['Portero','Arquero'],['Defensa','Defensa (lateral o central)'],'Volante','Delantero'];
+FORMS.perfil = () => { const id = me(), p = S.jugadores[id]||{}, x = miPerfil(), pos = miPos(x,p); return {title:'Mis datos', fields:[{k:'numero',label:'Número de camiseta',type:'number',min:1,half:1},{k:'posicion',label:'Posición',type:'select',opts:optsMias(pos),half:1},...(ve('datos')?CAMPOS:[])], values:{numero:p.numero,...x,posicion:!cinco()&&ZAGA.includes(pos)?'Defensa':pos},
   save:v => { if (vistaPrevia()) return 'Vista previa: no se guardó nada'; if (!App.puede) { toast('Tu acceso es solo para mirar'); return false; } if (!revisarRut(v)) return false; put('perfiles',App.uid,{...(x.lesion&&x.jugador===id?{lesion:x.lesion}:{}),...v,jugador:id,actualizado:Date.now()}); }}; };
 const misLesiones = () => list('lesiones').filter(l => l.jugador===me()).map(conJugador).sort((a,b) => String(b.fecha||'').localeCompare(a.fecha||''));
 const barraKine = (h,t) => h||t ? `<div class="kine"><div class="pbar"><i style="width:${t?Math.min(100,h/t*100):0}%"></i></div><span>${t?`${h} de ${t} sesiones de kine, faltan ${Math.max(0,t-h)}`:`${h} sesiones de kine hechas`}</span></div>` : '';
@@ -88,7 +92,7 @@ function seccionEvaluaciones(){
     return `<div class="ev"><h3>${esc(u.n)}</h3><b class="v">${dec(u.v)}</b><p class="meta">${cap(fShort(u.f))}${num(u.p)?` · promedio del equipo ${dec(u.p)}`:''}</p>${a?`<p class="camb">${d===0?'Igual que la vez anterior':`${mejor?'Mejoraste':'Bajaste'} ${dec(Math.abs(d))} desde el ${fShort(a.f)}`}</p>${linea(ps)}<p class="meta">${ps.map(p => `${fShort(p.f)}: ${dec(p.v)}`).join(' · ')}</p>`:''}</div>`; }).join('')}</div>${[...t.values()].some(ps => ps.at(-1).menor)?'<p class="hint">En los test de tiempo, menos es mejor.</p>':''}`;
 }
 VIEWS.perfil = () => { const id = me(), p = S.jugadores[id], x = miPerfil(); if (!p) return `<h1>Mi perfil</h1>${empty('Primero elige tu nombre de la lista.', btnForm('yo','Elegir mi nombre'))}`;
-  const n = x.numero||p.numero, q = x.posicion||p.posicion, hay = DATOS.some(([k]) => x[k]);
+  const n = x.numero||p.numero, q = verPos(miPos(x,p)), hay = DATOS.some(([k]) => x[k]);
   return `<h1>${esc(p.nombre)}</h1><div class="kpis"><div><b>${n?esc(n):'Sin número'}</b><span>Camiseta</span></div><div><b>${esc(q||'Sin definir')}</b><span>Posición</span></div><div><b>${esc(p.anio||'Sin año')}</b><span>Año de nacimiento</span></div></div>
   ${propuesta(id)?'<div class="band"><b>Camiseta o posición por confirmar</b><span>El cuerpo técnico revisa el cambio antes de pasarlo al plantel.</span></div>':''}
   ${ve('lesiones')?seccionLesion():''}${seccionAsistencia()}${seccionEvaluaciones()}

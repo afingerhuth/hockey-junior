@@ -2,7 +2,7 @@
 function demoData(){
   const D = Object.fromEntries(COLS.map(c => [c, {}])), T = today(), now = Date.now(), H = 36e5;
   const nom = ['Vicente R.','Matías L.','Joaquín P.','Benjamín S.','Tomás V.','Agustín M.','Lucas F.','Martín C.','Diego A.','Nicolás B.','Cristóbal H.','Felipe O.','Sebastián G.','Ignacio T.','Simón E.','Maximiliano D.','Pedro N.','Gaspar U.'];
-  const pos = ['Portero','Defensa','Defensa','Defensa','Defensa','Volante','Volante','Volante','Delantero','Delantero','Delantero','Portero','Defensa','Volante','Volante','Delantero','Defensa','Delantero'];
+  const pos = ['Portero','Lateral','Central','Central','Lateral','Volante','Volante','Volante','Delantero','Delantero','Delantero','Portero','Lateral','Volante','Volante','Delantero','Central','Delantero'];
   nom.forEach((n,i) => D.jugadores['j'+(i+1)] = {nombre:n, numero:i+1, posicion:pos[i]});
   let k = 0;
   for (let i=-32; i<0; i++) {
