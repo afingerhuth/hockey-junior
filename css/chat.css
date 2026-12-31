@@ -18,3 +18,9 @@
 #arsal{padding:0 16px}.arsu{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.arsu img{width:40px;height:40px;border-radius:6px;object-fit:cover}
 .arpre{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.arpre img{width:104px;height:104px;object-fit:cover;border-radius:8px}.arm{color:var(--redt);font-weight:600}
 #dlg.visor{width:min(900px,96vw);max-width:none}.vis{display:grid;place-items:center;min-height:180px;margin-bottom:12px}.vis img,.vis video{display:block;max-width:100%;max-height:68vh;max-height:68dvh;border-radius:8px}.vis .empty svg{width:48px;height:48px;fill:none;stroke:var(--redt);stroke-width:1.6}
+/* reacciones y visto por */
+.chr,.chemo,.chop{display:flex;flex-wrap:wrap;gap:4px}.chop{gap:8px 12px;align-items:center}.ch.yo .chr,.ch.yo .chop,.ch.yo .chemo{justify-content:flex-end}
+.chr button{min-height:32px;padding:2px 10px;border-radius:16px;background:var(--soft);border:1px solid var(--line);font-size:15px;font-weight:600}
+.chemo button{width:44px;height:44px;border-radius:22px;background:var(--soft);font-size:22px}
+.chr button.on,.chemo button.on{border:2px solid var(--turf)}
+.chnom{list-style:none;padding:0;margin:0}.chnom li{padding:6px 0;border-bottom:1px solid var(--line)}
